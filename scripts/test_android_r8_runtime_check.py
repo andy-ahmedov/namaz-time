@@ -157,6 +157,17 @@ class R8RuntimeObservationTest(unittest.TestCase):
         epoch = int(datetime(2026, 9, 21, 21, 10, tzinfo=timezone.utc).timestamp())
         return payload, xml.encode(), epoch
 
+    def test_settings_requires_real_navigation_items_from_test_package(self):
+        def node(label, package=runtime.PACKAGE):
+            return f'<node package="{package}" text="{label}"/>'
+        title = node("Настройки")
+        source = node("Источник расписания")
+        self.assertFalse(runtime.settings_visible(title))
+        self.assertFalse(runtime.settings_visible(
+            "<hierarchy>" + title + source + node("Диагностика", "other") + "</hierarchy>"))
+        self.assertTrue(runtime.settings_visible(
+            "<hierarchy>" + title + source + node("Диагностика") + "</hierarchy>"))
+
     def test_ui_uses_mosque_date_and_requires_each_named_current_time_pair(self):
         payload, xml, epoch = self.ui_fixture()
         result = runtime.inspect_main_ui(xml, payload, epoch)

@@ -82,6 +82,7 @@ test-android-build-identity:
 .PHONY: test-android-r8-tools test-android-r8
 test-android-r8-tools:
 	python3 -B scripts/test_android_r8_artifact_report.py
+	python3 -B scripts/test_android_r8_runtime_check.py
 
 # Explicit paired artifact evaluation; creates new evidence, never installs APKs.
 test-android-r8:

@@ -184,6 +184,13 @@ def inspect_main_ui(xml, payload, device_epoch):
                 "error_type": type(error).__name__}
 
 
+def settings_visible(xml):
+    # The display also has a Settings button. Require actual navigation items.
+    labels = {node.get("text") for node in ET.fromstring(xml).iter("node")
+              if node.get("package") == PACKAGE}
+    return {"Настройки", "Источник расписания", "Диагностика"} <= labels
+
+
 def prepare_output(path, inputs):
     if not path.is_absolute():
         raise AcceptanceError("--output must be an absolute new directory")
@@ -399,6 +406,31 @@ def execute(args, output, report, recorder):
         result["meminfo"] = memory["record"]["stdout"]
         return result
 
+    def check_navigation(phase, pid, payload):
+        # Cold launch alone does not force the Settings build identity to be constructed.
+        for key in ("DPAD_CENTER", "BACK"):
+            label = phase + "-navigation-" + key.lower()
+            shell(["input", "keyevent", "KEYCODE_" + key], label)
+            remote_ui = REMOTE_FILES + "r8-ui-" + uuid.uuid4().hex + ".xml"
+            deadline = time.monotonic() + min(20, recorder.remaining())
+            while True:
+                if text(shell(["pidof", PACKAGE], label + "-pid", check=False)) != pid:
+                    raise AcceptanceError("Process exited during D-pad navigation: " + label)
+                shell(["uiautomator", "dump", "--compressed", remote_ui], label + "-dump")
+                xml = shell(["cat", remote_ui], label + "-read")["stdout"]
+                (output / (label + ".xml")).write_bytes(xml)
+                if key == "DPAD_CENTER":
+                    reached = settings_visible(xml)
+                else:
+                    epoch = int(text(shell(["date", "+%s"], label + "-clock")))
+                    reached = inspect_main_ui(xml, payload, epoch)["status"] == "PASS"
+                if reached:
+                    break
+                if time.monotonic() >= deadline:
+                    raise AcceptanceError("D-pad destination missing: " + label)
+                recorder.pause(1)
+        return "PASS"
+
     previous = None
     for phase, enabled in (("baseline", False), ("optimized", True)):
         native_apk = native_tool_path(args.adb, getattr(args, phase), recorder, phase + "-adb-path")
@@ -421,6 +453,8 @@ def execute(args, output, report, recorder):
         pid = text(shell(["pidof", PACKAGE], phase + "-logcat-pid"))
         if not re.fullmatch(r"[0-9]+", pid):
             raise AcceptanceError("Expected one test application process for bounded logcat capture")
+        if state["normal_main"]["cold_starts"][-1]["ui"]["status"] == "PASS":
+            state["settings_round_trip"] = check_navigation(phase, pid, payloads[phase])
         shell(["logcat", "-d", "-t", "300", "--pid=" + pid, "-v", "threadtime"], phase + "-logcat")
     all_ui = [sample["ui"]["status"] for phase in report["phases"].values()
               for sample in [phase["normal_main"]["warmup"], *phase["normal_main"]["cold_starts"]]]
@@ -453,7 +487,7 @@ def main():
               "data_policy": "No package/data/logcat deletion; optimized APK installed with -r; test application remains installed"}
     try:
         execute(args, output, report, recorder)
-    except (AcceptanceError, OSError, UnicodeError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+    except (AcceptanceError, ET.ParseError, OSError, UnicodeError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         report["status"] = "FAIL"
         report["error"] = str(error)
     finally:

@@ -29,6 +29,18 @@ class BuildIdentityTest {
     }
 
     @Test
+    fun isolatedR8CheckBuildHasAValidSettingsIdentity() {
+        val identity = currentAppBuildIdentity().copy(
+            versionName = "0.7.0-r8check",
+            variant = "r8Check",
+        )
+        assertEquals("r8Check", identity.variant)
+        assertThrows(IllegalArgumentException::class.java) {
+            identity.copy(variant = "r8check")
+        }
+    }
+
+    @Test
     fun identityValidationRejectsValuesThatCannotIdentifyAnArtifact() {
         val valid = AppBuildIdentity(
             versionName = "0.5.1-pilot.1",

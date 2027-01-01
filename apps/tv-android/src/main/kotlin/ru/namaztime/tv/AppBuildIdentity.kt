@@ -34,7 +34,7 @@ data class AppBuildIdentity(
     private companion object {
         val VERSION_NAME_PATTERN = Regex("^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$")
         val COMMIT_PATTERN = Regex("^[0-9a-f]{40}$")
-        val BUILD_VARIANTS = setOf("debug", "release", "pilot")
+        val BUILD_VARIANTS = setOf("debug", "release", "pilot", "r8Check")
         const val SHORT_COMMIT_LENGTH = 12
         const val MAX_TELEMETRY_VERSION_LENGTH = 64
     }

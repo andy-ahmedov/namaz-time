@@ -43,6 +43,13 @@ Align each tick to the next wall-clock boundary. A deterministic test covers
 7,200 late wakeups, clock correction and rollover. Repeat signed acceptance
 on the corrected build. Refreshes can still be delayed by device scheduling.
 
+`CONFIRMED_RUNTIME` — The first automated R8 cold starts passed, then a
+manual D-pad Center on the optimized test package crashed on the missing
+`r8Check` build identity in Settings. Extend the exact identity allowlist,
+require Settings and Back in the runtime check and include the report parser
+tests in the portable gate. The production variant and signing rules stay
+unchanged.
+
 `UNKNOWN` — Physical-TV readability, scanning distance and long-term thermal
 behavior remain hardware checks. No verified February schedule is bundled.
 

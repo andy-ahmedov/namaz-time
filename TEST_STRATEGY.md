@@ -229,8 +229,12 @@ test v4→v5 migration. Exercise normal MainActivity display, D-pad navigation a
 preferences across restart/upgrade separately; probe activity results alone do
 not establish these behaviors.
 
-`make test-android-r8-tools` runs offline synthetic artifact-report tests and is
-part of `test-portable`. `test-android-all` also compiles/lints the optimized
+`make test-android-r8-tools` runs offline synthetic artifact and runtime report
+tests as part of `test-portable`. On a fresh controlled emulator the separate
+`scripts/android-r8-runtime-check.py` gate opens Settings from a confirmed
+prayer screen with D-pad Center and returns with Back in each variant. Both
+screens must belong to the same test process. An unknown current-day screen
+still requires manual review. `test-android-all` also compiles/lints the optimized
 test variant and checks its identity; it does not install or run that APK.
 The actual signed pilot still requires the existing clean-tree, external key,
 pinned certificate/assets and controlled acceptance gates. Keep low-end
