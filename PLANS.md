@@ -28,6 +28,12 @@ provider/qualification/signing tests and Robolectric API 28/35 initial import,
 in-place replacement, cold selection, all January dates and expiry passed.
 `CONFIRMED_RUNTIME` — On an isolated Android TV API 36 emulator the preceding
 code 10 build showed `SCHEDULE_DATE_OUTSIDE_COVERAGE` on January 1.
+An in-place update to `217af66` with networking denied showed all six
+January 1 times matching the poster. The city appeared twice in the header.
+The presentation follow-up keeps the existing venue alias for the bundled
+pilot ID only, preserving local overrides and signed city provenance.
+`make test`, `make lint` and signed pilot packaging passed for the schedule
+change after updating the version test and fetching missing lint dependencies.
 
 ## R8 release/pilot evaluation (A08) — 2026-09-22
 

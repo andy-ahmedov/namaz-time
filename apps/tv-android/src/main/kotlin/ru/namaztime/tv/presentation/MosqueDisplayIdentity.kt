@@ -1,5 +1,6 @@
 package ru.namaztime.tv.presentation
 
+import ru.namaztime.tv.data.snapshot.PilotLocalSnapshotTrust
 import ru.namaztime.tv.repository.LocalPrayerSchedule
 import ru.namaztime.tv.repository.OperatorMosquePresentationIdentity
 
@@ -11,7 +12,11 @@ internal data class MosqueDisplayIdentity(
 internal fun LocalPrayerSchedule.toMosqueDisplayIdentity(
     localIdentity: OperatorMosquePresentationIdentity = OperatorMosquePresentationIdentity(),
 ): MosqueDisplayIdentity {
-    val fallback = if (mosqueId == SECOND_CATHEDRAL_MOSQUE_ULYANOVSK_ID) {
+    // The pilot venue stays the same when the signed source is a city table.
+    // Other Ulyanovsk selections must keep their own presentation identity.
+    val fallback = if (mosqueId == SECOND_CATHEDRAL_MOSQUE_ULYANOVSK_ID ||
+        snapshotId == PilotLocalSnapshotTrust.CURRENT_ID
+    ) {
         MosqueDisplayIdentity(
             name = "Вторая Соборная Мечеть",
             locality = "Ульяновск",

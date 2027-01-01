@@ -2,6 +2,7 @@ package ru.namaztime.tv.presentation
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import ru.namaztime.tv.data.snapshot.PilotLocalSnapshotTrust
 import ru.namaztime.tv.domain.PrayerTimeEngine
 import ru.namaztime.tv.domain.PrayerTimeResolution
 import ru.namaztime.tv.repository.LocalIqamahRule
@@ -60,6 +61,25 @@ class MainPrayerDisplayStateTest {
 
         assertEquals("Вторая Соборная Мечеть", state.mosqueName)
         assertEquals("Ульяновск", state.location)
+    }
+
+    @Test
+    fun cityTableKeepsTheVenueAliasOnlyForTheBundledPilot() {
+        val city = schedule().copy(
+            snapshotId = PilotLocalSnapshotTrust.CURRENT_ID,
+            mosqueId = "public-scope-35d8f1163b209e9c6d3efb993e1426c4",
+            mosqueName = "Ульяновск",
+            locality = "Ульяновск",
+        )
+        assertEquals(
+            MosqueDisplayIdentity("Вторая Соборная Мечеть", "Ульяновск"),
+            city.toMosqueDisplayIdentity(),
+        )
+        assertEquals(
+            "Моя мечеть",
+            city.toMosqueDisplayIdentity(OperatorMosquePresentationIdentity(displayName = "Моя мечеть")).name,
+        )
+        assertEquals("Ульяновск", city.copy(snapshotId = "other-city-table").toMosqueDisplayIdentity().name)
     }
 
     @Test

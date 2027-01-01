@@ -345,11 +345,14 @@ At 960×540 it is one line high (`Use schedule · HH:mm` for an approved Dhuhr
 base), and all rows plus Save and Return remain inside the Settings panel. The
 neutral focus order never changes the prayer semantics above.
 
-For mosque ID `second-cathedral-mosque-ulyanovsk`, the public main display and
+For mosque ID `second-cathedral-mosque-ulyanovsk` and the exact offline
+pilot snapshot `ulyanovsk-second-cathedral-pilot-local-2027-01-v1`,
+the public main display and
 Mosque settings summary use the concise presentation identity `Вторая Соборная
 Мечеть` / `Ульяновск`. This is a UI-only alias: the canonical signed snapshot,
 source scope, approval evidence and stored locality remain unchanged and remain
-available to provenance/diagnostic flows.
+available to provenance/diagnostic flows. The venue alias does not apply to
+other city tables or imply mosque approval of the January table.
 
 ## Settings navigation
 
