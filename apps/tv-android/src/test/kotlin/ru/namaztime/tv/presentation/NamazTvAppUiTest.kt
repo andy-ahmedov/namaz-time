@@ -25,6 +25,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -304,13 +307,15 @@ class NamazTvAppUiTest {
                 )
             }
         }
-        compose.onNodeWithTag(NEXT_EVENT_NAME_TAG).assertTextEquals("Фаджр · икамат")
+        compose.onNodeWithTag(NEXT_EVENT_NAME_TAG).assertTextEquals("Фаджр")
+        compose.onNodeWithTag(NEXT_EVENT_LABEL_TAG).assertTextContains("До икамата", substring = true)
         compose.runOnIdle { preferences.value = preferences.value.copy(showIqamahOnSchedule = false) }
         compose.onNodeWithText("Икамат", substring = true).assertDoesNotExist()
         compose.onNodeWithTag(NEXT_EVENT_NAME_TAG).assertTextEquals("Зухр")
         compose.onNodeWithTag(IQAMAH_STRIP_TAG).assertDoesNotExist()
         compose.runOnIdle { preferences.value = preferences.value.copy(showIqamahOnSchedule = true) }
-        compose.onNodeWithTag(NEXT_EVENT_NAME_TAG).assertTextEquals("Фаджр · икамат")
+        compose.onNodeWithTag(NEXT_EVENT_NAME_TAG).assertTextEquals("Фаджр")
+        compose.onNodeWithTag(NEXT_EVENT_LABEL_TAG).assertTextContains("До икамата", substring = true)
         assertEquals(17, preferences.value.iqamahConfiguration.fajrOffsetMinutes)
     }
 
@@ -472,8 +477,7 @@ class NamazTvAppUiTest {
         compose.onNodeWithTag(SETTINGS_PAGE_ACTION_TEST_TAG)
             .assertIsFocused()
             .performKeyInput { pressKey(Key.Enter) }
-        compose.onNodeWithText("Next prayer").assertIsDisplayed()
-        compose.onNodeWithText("Until adhan").assertIsDisplayed()
+        compose.onNodeWithText("Until adhan  ·  12:08").assertIsDisplayed()
         compose.onNodeWithTag(MAIN_DISPLAY_SETTINGS_TAG).assertIsFocused()
     }
 
@@ -532,25 +536,25 @@ class NamazTvAppUiTest {
 
         compose.onNodeWithText("Синтетическая демонстрационная мечеть").assertExists()
         compose.onNodeWithText("Азан").assertExists()
-        compose.onNodeWithText("Икамат").assertExists()
+        compose.onNodeWithText("Икамат").assertDoesNotExist()
         listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha").forEach { prayer ->
             compose.onNodeWithTag("$PRAYER_ROW_TEST_TAG_PREFIX$prayer").assertExists()
         }
-        compose.onNodeWithText("Следующий намаз").assertExists()
+        compose.onNodeWithText("До азана  ·  12:08").assertExists()
         compose.onNodeWithText("До следующего события").assertDoesNotExist()
         compose.onNodeWithText("03:20:00").assertExists()
         compose.onNodeWithTag(NEXT_EVENT_CARD_TAG).assertIsDisplayed()
         compose.onNodeWithTag(LOCAL_CLOCK_CARD_TAG).assertIsDisplayed()
         compose.onNodeWithTag(PRAYER_LIST_CARD_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(IQAMAH_STRIP_TAG).assertIsDisplayed()
-        compose.onNodeWithText("Икамат · ближайший").assertExists()
-        compose.onNodeWithText("Не указан").assertExists()
+        compose.onNodeWithTag(IQAMAH_STRIP_TAG).assertDoesNotExist()
+        compose.onNodeWithText("Икамат · ближайший").assertDoesNotExist()
+        compose.onNodeWithText("Не указан").assertDoesNotExist()
         compose.onNodeWithText("ТЕСТОВЫЕ ДАННЫЕ").assertExists()
         compose.onNodeWithContentDescription(
-            "Фаджр, азан 03:14, икамат не указан",
+            "Фаджр, Азан 03:14",
         ).assertExists()
         compose.onNodeWithContentDescription(
-            "Восход, азан 05:23, икамат не предусмотрен",
+            "Восход, Азан 05:23",
         ).assertExists()
         compose.onNodeWithText("Расписание недоступно").assertDoesNotExist()
         compose.onNodeWithTag(QR_CAMPAIGN_PANEL_TAG).assertDoesNotExist()
@@ -880,11 +884,51 @@ class NamazTvAppUiTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun bothLayoutsRestoreIqamahOnlyWhenTheNewMosqueDayHasData() {
+        val base = scheduleWithApprovedDhuhr()
+        val local = base.copy(iqamahRules = listOf(base.iqamahRules.single().copy(validFrom = "2026-08-20")))
+        val now = mutableStateOf(Instant.parse("2026-08-19T19:59:59Z"))
+        val layout = mutableStateOf(ru.namaztime.tv.repository.ScheduleLayoutMode.STANDARD)
+        compose.setContentWithImmediateSchedulePreparation {
+            NamazTvTheme {
+                ConnectedDisplayContent(
+                    schedule = local, currentInstant = now.value,
+                    bootstrapState = SnapshotBootstrapState.Ready(local.snapshotId),
+                    campaignEngine = CampaignEngine(), qrCodeGenerator = QrCodeGenerator(),
+                    operatorPreferences = OperatorPreferences(scheduleLayoutMode = layout.value),
+                    onOpenSettings = {},
+                )
+            }
+        }
+        for (mode in ru.namaztime.tv.repository.ScheduleLayoutMode.entries) {
+            compose.runOnIdle {
+                layout.value = mode
+                now.value = Instant.parse("2026-08-19T19:59:59Z")
+            }
+            compose.onNodeWithText("Икамат").assertDoesNotExist()
+            compose.onNodeWithTag(IQAMAH_STRIP_TAG).assertDoesNotExist()
+            compose.onNodeWithText("ТЕСТОВЫЕ ДАННЫЕ").assertIsDisplayed()
+            compose.runOnIdle { now.value = now.value.plusSeconds(1) }
+            compose.onNodeWithText("Икамат").assertIsDisplayed()
+            if (mode == ru.namaztime.tv.repository.ScheduleLayoutMode.STANDARD) {
+                compose.onNodeWithTag(IQAMAH_STRIP_TAG).assertIsDisplayed()
+            }
+            compose.runOnIdle { now.value = Instant.parse("2026-08-21T19:59:59Z") }
+            compose.onNodeWithText("Обновите расписание").assertIsDisplayed()
+            compose.onNodeWithTag(COUNTDOWN_TEST_TAG).assertDoesNotExist()
+            compose.runOnIdle { now.value = now.value.plusSeconds(1) }
+            compose.onNodeWithText("Сегодня 2026-08-22", substring = true).assertIsDisplayed()
+            compose.onNodeWithTag(MAIN_PRAYER_DISPLAY_TAG).assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun redesignedDisplayExposesBrandPrayerAndIqamahVisualAnchors() {
         compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
-                prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
+                prayerScheduleRepository = FakePrayerScheduleRepository(scheduleWithApprovedDhuhr()),
                 bootstrapState = MutableStateFlow(
                     SnapshotBootstrapState.Ready("synthetic-ulsk-demo-2026-08-v1"),
                 ),
@@ -918,7 +962,7 @@ class NamazTvAppUiTest {
         compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
-                prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
+                prayerScheduleRepository = FakePrayerScheduleRepository(scheduleWithApprovedDhuhr()),
                 bootstrapState = MutableStateFlow(
                     SnapshotBootstrapState.Ready("synthetic-ulsk-demo-2026-08-v1"),
                 ),
@@ -978,7 +1022,7 @@ class NamazTvAppUiTest {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(
-                    schedule().copy(locality = "Ульяновск, ул. Дзержинского, 18А"),
+                    scheduleWithApprovedDhuhr().copy(locality = "Ульяновск, ул. Дзержинского, 18А"),
                 ),
                 bootstrapState = MutableStateFlow(
                     SnapshotBootstrapState.Ready("synthetic-ulsk-demo-2026-08-v1"),
@@ -1121,6 +1165,16 @@ class NamazTvAppUiTest {
         compose.onNodeWithTag(
             "$SETTINGS_BACKGROUND_PREVIEW_TAG_PREFIX${ru.namaztime.tv.repository.DEFAULT_BACKGROUND_STYLE_ID}",
         ).performKeyInput { pressKey(Key.DirectionRight) }
+        compose.runOnIdle {
+            assertEquals(ru.namaztime.tv.repository.DEFAULT_BACKGROUND_STYLE_ID, preferences.currentPreferences.backgroundStyleId)
+        }
+        val preview = appStringsFor(
+            ApplicationProvider.getApplicationContext(), AppLanguage.RUSSIAN,
+        ).get(TvBackgroundStyle.BLUE_HOUR.labelRes)
+        compose.onNode(
+            hasContentDescription(preview) and hasAnyAncestor(hasTestTag(SETTINGS_BACKGROUND_SELECTED_PREVIEW_TAG)),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
         compose.onNodeWithTag(
             "$SETTINGS_BACKGROUND_PREVIEW_TAG_PREFIX${ru.namaztime.tv.repository.BLUE_HOUR_BACKGROUND_STYLE_ID}",
         )
@@ -1231,7 +1285,7 @@ class NamazTvAppUiTest {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(
-                    schedule().copy(campaigns = listOf(campaign())),
+                    scheduleWithApprovedDhuhr().copy(campaigns = listOf(campaign())),
                 ),
                 bootstrapState = MutableStateFlow(
                     SnapshotBootstrapState.Ready("synthetic-ulsk-demo-2026-08-v1"),
@@ -1424,7 +1478,7 @@ class NamazTvAppUiTest {
         compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = preferences,
-                prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
+                prayerScheduleRepository = FakePrayerScheduleRepository(scheduleWithApprovedDhuhr()),
                 bootstrapState = MutableStateFlow(
                     SnapshotBootstrapState.Ready("synthetic-ulsk-demo-2026-08-v1"),
                 ),
@@ -2479,7 +2533,6 @@ class NamazTvAppUiTest {
             NEXT_EVENT_CARD_TAG,
             LOCAL_CLOCK_CARD_TAG,
             PRAYER_LIST_CARD_TAG,
-            IQAMAH_STRIP_TAG,
         ).forEach { tag ->
             val bounds = compose.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
             assert(bounds.left >= contentBounds.left && bounds.right <= contentBounds.right)

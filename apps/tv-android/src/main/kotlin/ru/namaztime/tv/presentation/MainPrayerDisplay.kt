@@ -76,8 +76,6 @@ const val NEXT_EVENT_CARD_TAG = "next-event-card"
 const val LOCAL_CLOCK_CARD_TAG = "local-clock-card"
 const val PRAYER_LIST_CARD_TAG = "prayer-list-card"
 const val IQAMAH_STRIP_TAG = "iqamah-strip"
-const val IQAMAH_STRIP_COUNTDOWN_TAG = "iqamah-strip-countdown"
-const val IQAMAH_STRIP_EVENT_LABEL_TAG = "iqamah-strip-event-label"
 const val PRAYER_ROW_TEST_TAG_PREFIX = "prayer-row-"
 const val MOSQUE_NAME_TEST_TAG = "mosque-name"
 const val COUNTDOWN_TEST_TAG = "next-prayer-countdown"
@@ -127,7 +125,7 @@ internal data class PrayerDisplayUiState(
     val currentPrayerLabel: String,
     val nextPrayerLabel: String,
     val nextEventKindLabel: String,
-    val nextEventTime: String,
+    val nextEventTime: String?,
     val countdown: String,
     val iqamahSummary: IqamahSummaryUiState?,
     val showIqamahOnSchedule: Boolean = true,
@@ -138,7 +136,10 @@ internal data class PrayerDisplayUiState(
     val jumuahSessions: List<JumuahDisplaySession> = emptyList(),
     val campaign: QrCampaignUiState? = null,
     val rows: List<PrayerDisplayRow>,
-)
+) {
+    val eventHeading: String
+        get() = nextEventTime?.let { "$nextEventKindLabel  ·  $it" } ?: nextEventKindLabel
+}
 
 internal data class JumuahDisplaySession(val id: String, val text: String)
 
@@ -173,50 +174,32 @@ internal fun MainPrayerDisplay(
                 ) {
                     DisplayHeader(state, metrics)
                     Spacer(Modifier.height(metrics.bodyTopGap))
-                    if (state.campaign == null) {
-                        Row(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(metrics.sectionGap),
-                        ) {
-                            MainLeftColumn(state, metrics, Modifier.weight(1f).fillMaxHeight())
-                            PrayerListCard(
-                                state,
-                                metrics,
-                                Modifier.weight(1f).fillMaxHeight(),
-                            )
-                        }
-                        Spacer(Modifier.height(metrics.stripGap))
-                        IqamahStatusStrip(
-                            state,
-                            metrics,
-                            Modifier.fillMaxWidth().height(metrics.iqamahStripHeight),
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(metrics.sectionGap),
-                        ) {
-                            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                Row(
-                                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(metrics.sectionGap),
-                                ) {
-                                    MainLeftColumn(state, metrics, Modifier.weight(1f).fillMaxHeight())
-                                    PrayerListCard(
-                                        state,
-                                        metrics,
-                                        Modifier.weight(1f).fillMaxHeight(),
-                                    )
-                                }
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(metrics.sectionGap),
+                    ) {
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                            Row(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(metrics.sectionGap),
+                            ) {
+                                MainLeftColumn(state, metrics, Modifier.weight(1f).fillMaxHeight())
+                                PrayerListCard(state, metrics, Modifier.weight(1f).fillMaxHeight())
+                            }
+                            if (state.showIqamahOnSchedule || state.sourceRequiresAttention || state.supportCode != null) {
                                 Spacer(Modifier.height(metrics.stripGap))
                                 IqamahStatusStrip(
                                     state,
                                     metrics,
-                                    Modifier.fillMaxWidth().height(metrics.iqamahStripHeight),
+                                    Modifier.fillMaxWidth().height(
+                                        if (state.showIqamahOnSchedule) metrics.iqamahStripHeight else metrics.iqamahStripHeight / 2,
+                                    ),
                                 )
                             }
+                        }
+                        state.campaign?.let { campaign ->
                             QrCampaignPanel(
-                                state = state.campaign,
+                                state = campaign,
                                 qrSize = metrics.qrSize,
                                 compact = true,
                                 modifier = Modifier.width(metrics.campaignPanelWidth).fillMaxHeight(),
@@ -489,57 +472,39 @@ private fun NextEventCard(
                 // Recovery warnings reserve space below the display. Keep the
                 // complete countdown visible when that reduces this card's height.
                 val countdownLineHeight = with(LocalDensity.current) { metrics.countdownSize.toDp() } * 1.3f
-                val contentScale = (maxHeight / (metrics.nextCountdownTop + countdownLineHeight + 12.dp))
-                    .coerceAtMost(1f)
-                Text(
-                    appString(R.string.next_prayer),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .offset(y = metrics.nextTitleTop * contentScale)
-                        .testTag(NEXT_EVENT_LABEL_TAG),
+                val scale = (maxHeight / (metrics.nextCountdownTop + countdownLineHeight + 12.dp))
+                    .coerceAtMost(if (state.showIqamahOnSchedule) 1f else 1.24f)
+                val centerOffset = if (state.nextEventTime == null) {
+                    (maxHeight - (metrics.nextDividerTop + metrics.nextTitleTop) * scale) / 2
+                } else 0.dp
+                FittedDisplayText(
+                    state.eventHeading, NEXT_EVENT_LABEL_TAG, metrics.labelSize.value * scale * 1.12f,
+                    Modifier.align(Alignment.TopCenter).offset(y = centerOffset + (metrics.nextTitleTop - 4.dp) * scale)
+                        .fillMaxWidth(.94f).height((metrics.nextPrayerTop - metrics.nextTitleTop) * scale),
                     color = colors.accent,
-                    fontSize = metrics.labelSize * contentScale,
-                    fontWeight = FontWeight.Normal,
                 )
-                Text(
-                    state.nextPrayerLabel,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .offset(y = metrics.nextPrayerTop * contentScale)
-                        .testTag(NEXT_EVENT_NAME_TAG),
-                    color = colors.textPrimary,
-                    fontSize = metrics.nextPrayerSize * contentScale,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                FittedDisplayText(
+                    state.nextPrayerLabel, NEXT_EVENT_NAME_TAG, metrics.nextPrayerSize.value * scale,
+                    Modifier.align(Alignment.TopCenter).offset(y = centerOffset + metrics.nextPrayerTop * scale)
+                        .fillMaxWidth(.94f).height((metrics.nextDividerTop - metrics.nextPrayerTop) * scale),
+                    color = colors.textPrimary, weight = FontWeight.Medium, minSize = 12f * scale,
                 )
+                if (state.nextEventTime == null) return@BoxWithConstraints
                 OrnamentDivider(
                     tint = colors.accentOutline,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .offset(y = metrics.nextDividerTop * contentScale)
+                        .offset(y = metrics.nextDividerTop * scale)
                         .width(metrics.ornamentDividerWidth)
                         .height(8.dp)
                         .testTag(NEXT_EVENT_DIVIDER_TAG),
                 )
-                Text(
-                    state.countdown,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .offset(y = metrics.nextCountdownTop * contentScale)
-                        .width(metrics.countdownWidth)
-                        .testTag(COUNTDOWN_TEST_TAG)
-                        .semantics {
-                            contentDescription = countdownDescription
-                        },
-                    color = colors.accent,
-                    fontSize = metrics.countdownSize * contentScale,
-                    fontWeight = FontWeight.Light,
-                    fontFamily = FontFamily.SansSerif,
-                    letterSpacing = 1.2.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
+                FittedDisplayText(
+                    state.countdown, COUNTDOWN_TEST_TAG, metrics.countdownSize.value * scale,
+                    Modifier.align(Alignment.TopCenter).offset(y = metrics.nextCountdownTop * scale)
+                        .fillMaxWidth(.95f).height(maxHeight - metrics.nextCountdownTop * scale),
+                    color = colors.accent, weight = FontWeight.Medium,
+                    accessibilityDescription = countdownDescription,
                 )
             }
         }
@@ -1123,7 +1088,11 @@ private fun RowScope.GridText(
     Text(
         value,
         modifier = Modifier.weight(weight).padding(horizontal = metrics.cellPadding),
-        color = if (header) colors.textSecondary else colors.textPrimary,
+        color = when {
+            emphasized -> colors.accent
+            header -> colors.textSecondary
+            else -> colors.textPrimary
+        },
         fontSize = if (header) metrics.gridHeaderSize else metrics.prayerRowSize,
         fontWeight = when {
             header -> FontWeight.Normal
@@ -1149,7 +1118,8 @@ private fun IqamahStatusStrip(
             Text(
                 state.supportCode?.let { appString(R.string.support_code, it) } ?: state.sourceLabel,
                 color = NamazTvTheme.colors.warning,
-                fontSize = metrics.sourceDescriptionSize,
+                fontSize = metrics.secondarySize,
+                textAlign = TextAlign.Center,
                 modifier = modifier,
             )
         }
@@ -1183,51 +1153,31 @@ private fun IqamahStatusStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(metrics.inlineGap),
                 ) {
-                    Text(
-                        state.iqamahSummary?.label ?: appString(R.string.iqamah_nearest),
-                        color = colors.textSecondary,
-                        fontSize = metrics.captionSize,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        state.iqamahSummary?.time ?: appString(R.string.iqamah_not_specified),
-                        color = if (state.iqamahSummary == null) {
-                            colors.textPrimary
-                        } else {
-                            colors.accent
-                        },
-                        fontSize = metrics.iqamahSize,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = if (state.iqamahSummary == null) null else FontFamily.SansSerif,
-                        maxLines = 1,
-                    )
-                }
-                Box(Modifier.width(0.5.dp).fillMaxHeight(0.44f).background(colors.separator))
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        state.nextEventKindLabel,
-                        // Measure the complete numeric value first; the label
-                        // ellipsizes within the remaining width of this group.
-                        modifier = Modifier.weight(1f, fill = false).testTag(IQAMAH_STRIP_EVENT_LABEL_TAG),
-                        color = colors.textSecondary,
-                        fontSize = metrics.captionSize,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        state.countdown,
-                        modifier = Modifier.padding(start = metrics.inlineGap).testTag(IQAMAH_STRIP_COUNTDOWN_TAG),
-                        color = colors.accent,
-                        fontSize = metrics.iqamahSize,
-                        fontWeight = FontWeight.Normal,
-                        fontFamily = FontFamily.SansSerif,
-                        maxLines = 1,
-                    )
+                    val summary = state.iqamahSummary
+                    if (summary == null) {
+                        Text(
+                            appString(R.string.iqamah_finished),
+                            color = colors.textPrimary,
+                            fontSize = metrics.captionSize,
+                        )
+                    } else {
+                        Text(
+                            summary.label,
+                            color = colors.textSecondary,
+                            fontSize = metrics.captionSize,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            summary.time,
+                            modifier = Modifier.testTag("iqamah-summary-time"),
+                            color = colors.accent,
+                            fontSize = metrics.iqamahSize,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = FontFamily.SansSerif,
+                            maxLines = 1,
+                        )
+                    }
                 }
                 if (state.sourceRequiresAttention || state.supportCode != null) {
                     Text(
@@ -1281,6 +1231,8 @@ internal fun LocalPrayerSchedule.toPrayerDisplayUiState(
         diagnostics.dataClassification != "production" ||
         sourceKind == "calculation_profile"
     val nextEvent = resolution.nextEvent
+    // Visibility belongs to the resolved mosque day. Keep the operator preference intact.
+    val showIqamahToday = showIqamahOnSchedule && resolution.prayers.values.any { it.iqamah != null }
     return PrayerDisplayUiState(
         mosqueName = displayIdentity.name,
         location = displayIdentity.locality,
@@ -1297,19 +1249,15 @@ internal fun LocalPrayerSchedule.toPrayerDisplayUiState(
             }
         } ?: strings.get(R.string.no_future_event),
         nextEventKindLabel = when (nextEvent?.kind) {
-            PrayerEventKind.ADHAN -> if (nextEvent.localDate == resolution.localDate) {
-                strings.get(R.string.until_adhan)
-            } else {
-                strings.get(R.string.until_adhan_tomorrow)
-            }
+            PrayerEventKind.ADHAN -> strings.get(R.string.until_adhan)
             PrayerEventKind.IQAMAH -> strings.get(R.string.until_iqamah)
             PrayerEventKind.JUMUAH -> strings.get(R.string.until_jumuah)
             null -> strings.get(R.string.events_completed)
         },
-        nextEventTime = nextEvent?.localTime?.format(PRAYER_TIME_FORMAT) ?: "—:——",
+        nextEventTime = nextEvent?.localTime?.format(PRAYER_TIME_FORMAT),
         countdown = resolution.countdownSeconds?.let(::formatCountdown) ?: "—:——:——",
-        showIqamahOnSchedule = showIqamahOnSchedule,
-        iqamahSummary = if (showIqamahOnSchedule) resolution.nextIqamahSummary(strings) else null,
+        showIqamahOnSchedule = showIqamahToday,
+        iqamahSummary = if (showIqamahToday) resolution.nextIqamahSummary(strings) else null,
         sourceLabel = sourceLabel,
         sourceDescription = attribution ?: authorityName,
         sourceRequiresAttention = sourceRequiresAttention,
@@ -1321,7 +1269,7 @@ internal fun LocalPrayerSchedule.toPrayerDisplayUiState(
             )
         },
         rows = day.toDisplayRows(resolution, strings).map { row ->
-            if (showIqamahOnSchedule) row else row.copy(iqamah = null)
+            if (showIqamahToday) row else row.copy(iqamah = null)
         },
     )
 }
@@ -1402,11 +1350,7 @@ private fun PrayerTimeResolution.Available.eventLabel(
     event: ru.namaztime.tv.domain.PrayerEvent,
     strings: AppStrings,
 ): String = when (event.kind) {
-    PrayerEventKind.ADHAN -> prayerLabel(requireNotNull(event.prayer), strings)
-    PrayerEventKind.IQAMAH -> strings.get(
-        R.string.event_iqamah_label,
-        prayerLabel(requireNotNull(event.prayer), strings),
-    )
+    PrayerEventKind.ADHAN, PrayerEventKind.IQAMAH -> prayerLabel(requireNotNull(event.prayer), strings)
     PrayerEventKind.JUMUAH -> strings.get(
         R.string.event_jumuah_label,
         jumuahSessions.firstOrNull { it.id == event.jumuahSessionId }?.label.orEmpty(),
@@ -1454,7 +1398,6 @@ internal data class MainDisplayMetrics(
     val clockPreTimeGap: Dp,
     val iqamahStripHeight: Dp,
     val bottomBreathingRoom: Dp,
-    val countdownWidth: Dp,
     val clockWidth: Dp,
     val campaignPanelWidth: Dp,
     val qrSize: Dp,
@@ -1514,7 +1457,6 @@ internal data class MainDisplayMetrics(
                 clockPreTimeGap = 8.dp,
                 iqamahStripHeight = 52.dp,
                 bottomBreathingRoom = 0.dp,
-                countdownWidth = 230.dp,
                 clockWidth = 180.dp,
                 campaignPanelWidth = 202.dp,
                 qrSize = 132.dp,
@@ -1573,7 +1515,6 @@ internal data class MainDisplayMetrics(
                 clockPreTimeGap = 11.dp,
                 iqamahStripHeight = 69.dp,
                 bottomBreathingRoom = 0.dp,
-                countdownWidth = 310.dp,
                 clockWidth = 230.dp,
                 campaignPanelWidth = 260.dp,
                 qrSize = 174.dp,

@@ -18,6 +18,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Instant
+import java.time.Clock
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class MainPrayerDisplayStateTest {
@@ -34,7 +36,7 @@ class MainPrayerDisplayStateTest {
         assertEquals("20 августа 2026", state.dateLabel)
         assertEquals("Четверг", state.weekdayLabel)
         assertEquals("03:20:00", state.mosqueLocalTime)
-        assertEquals("Фаджр · икамат", state.nextPrayerLabel)
+        assertEquals("Фаджр", state.nextPrayerLabel)
         assertEquals("До икамата", state.nextEventKindLabel)
         assertEquals("03:39", state.nextEventTime)
         assertEquals("00:19:00", state.countdown)
@@ -235,7 +237,7 @@ class MainPrayerDisplayStateTest {
         assertEquals("Фаджр · завтра", state.nextPrayerLabel)
         assertEquals("03:14", state.rows.first { it.id == "fajr" }.adhan)
         assertEquals(false, state.rows.any { it.isNextEvent })
-        assertEquals("До азана завтра", state.nextEventKindLabel)
+        assertEquals("До азана", state.nextEventKindLabel)
         assertEquals("03:16", state.nextEventTime)
         assertEquals(null, state.iqamahSummary)
     }
@@ -268,7 +270,7 @@ class MainPrayerDisplayStateTest {
         assertEquals("20 August 2026", state.dateLabel)
         assertEquals("Thursday", state.weekdayLabel)
         assertEquals("Fajr", state.currentPrayerLabel)
-        assertEquals("Fajr · iqamah", state.nextPrayerLabel)
+        assertEquals("Fajr", state.nextPrayerLabel)
         assertEquals("Until iqamah", state.nextEventKindLabel)
         assertEquals("Iqamah · Fajr", state.iqamahSummary?.label)
         assertEquals("in 00:19:00", state.iqamahSummary?.countdownLabel)
@@ -325,6 +327,40 @@ class MainPrayerDisplayStateTest {
             "Джума",
             schedule.toPrayerDisplayUiState(resolution, strings()).currentPrayerLabel,
         )
+    }
+
+    @Test
+    fun visibilityFollowsMosqueMidnightAndTodaysRulesWithoutChangingPreference() {
+        val base = schedule()
+        val schedule = base.copy(iqamahRules = listOf(base.iqamahRules.single().copy(validFrom = "2026-08-20")))
+        fun at(instant: String, enabled: Boolean = true): PrayerDisplayUiState {
+            val result = PrayerTimeEngine().resolve(schedule.toTimeEngineInput(), Instant.parse(instant))
+            return schedule.toPrayerDisplayUiState(
+                result as PrayerTimeResolution.Available, strings(), showIqamahOnSchedule = enabled,
+            )
+        }
+        val before = at("2026-08-19T19:59:59Z")
+        assertEquals(false, before.showIqamahOnSchedule)
+        assertEquals(null, before.iqamahSummary)
+        assertEquals("03:14", before.nextEventTime)
+        val midnight = "2026-08-19T20:00:00Z"
+        assertEquals(true, at(midnight).showIqamahOnSchedule)
+        assertEquals("03:39", at(midnight).rows.first().iqamah)
+        assertEquals(false, at(midnight, enabled = false).showIqamahOnSchedule)
+        val finalDay = at("2026-08-21T19:59:59Z")
+        assertEquals(true, finalDay.showIqamahOnSchedule)
+        assertEquals(null, finalDay.nextEventTime)
+        assertEquals("Обновите расписание", finalDay.nextPrayerLabel)
+    }
+
+    @Test
+    fun coverageWarningFollowsMosqueDateAndIncludesLastDay() {
+        val schedule = schedule().copy(coverageFrom = "2026-08-01")
+        fun notice(instant: String) = coverageNotice(schedule, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), strings())
+        assertEquals(null, notice("2026-08-13T19:59:59Z"))
+        assertEquals("До 2026-08-21 включительно", notice("2026-08-13T20:00:00Z"))
+        assertEquals("До 2026-08-21 включительно", notice("2026-08-21T19:59:59Z"))
+        assertEquals("Истекло 2026-08-21", notice("2026-08-21T20:00:00Z"))
     }
 
     private fun strings(language: AppLanguage = AppLanguage.RUSSIAN): AppStrings =

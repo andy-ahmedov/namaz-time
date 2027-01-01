@@ -27,7 +27,9 @@ import ru.namaztime.tv.repository.OperatorPreferences
 import ru.namaztime.tv.repository.OperatorQrConfiguration
 import ru.namaztime.tv.repository.ScheduleLayoutMode
 import ru.namaztime.tv.repository.toTimeEngineInput
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 
 /** Debug-only synthetic, fixed-clock evidence; never reads or changes device configuration. */
 class SchedulePresentationEvidenceActivity : ComponentActivity() {
@@ -51,7 +53,11 @@ class SchedulePresentationEvidenceActivity : ComponentActivity() {
             languageTag = language,
             showIqamahOnSchedule = showIqamah,
             scheduleLayoutMode = if (scenario == "standard") ScheduleLayoutMode.STANDARD else ScheduleLayoutMode.RIGHT_SIDE_COMPACT,
-            iqamahConfiguration = OperatorIqamahConfiguration(5, 795, 5, 5, 5),
+            iqamahConfiguration = if (intent.getBooleanExtra("emptyIqamah", false)) {
+                OperatorIqamahConfiguration()
+            } else {
+                OperatorIqamahConfiguration(5, 795, 5, 5, 5)
+            },
             qrConfiguration = if (qr) OperatorQrConfiguration(payload, campaign.title, campaign.subtitle.orEmpty()) else OperatorQrConfiguration(),
             displayMode = if (scenario == "donation") OperatorDisplayMode.DONATION else OperatorDisplayMode.SCHEDULE,
             donationConfiguration = OperatorDonationConfiguration(
@@ -77,16 +83,18 @@ class SchedulePresentationEvidenceActivity : ComponentActivity() {
             val resolution = engine.resolve(
                 schedule.toTimeEngineInput(preferences.iqamahConfiguration, instant),
                 instant,
-            ) as PrayerTimeResolution.Available
-            schedule.toPrayerDisplayUiState(
-                resolution = resolution,
-                strings = appStringsFor(this, AppLanguage.fromTag(language)),
-                showIqamahOnSchedule = showIqamah,
-            ).copy(
-                campaign = campaign.takeIf { qr },
-                sourceRequiresAttention = sourceRequiresAttention,
-                sourceLabel = if (english) "NOT APPROVED" else "НЕ ОДОБРЕНО",
-            )
+            ) as? PrayerTimeResolution.Available
+            resolution?.let {
+                schedule.toPrayerDisplayUiState(
+                    resolution = it,
+                    strings = appStringsFor(this, AppLanguage.fromTag(language)),
+                    showIqamahOnSchedule = showIqamah,
+                ).copy(
+                    campaign = campaign.takeIf { qr },
+                    sourceRequiresAttention = sourceRequiresAttention,
+                    sourceLabel = if (english) "NOT APPROVED" else "НЕ ОДОБРЕНО",
+                )
+            }
         } else {
             null
         }
@@ -98,22 +106,23 @@ class SchedulePresentationEvidenceActivity : ComponentActivity() {
                             styleId = intent.getStringExtra("background") ?: "golden_dusk",
                             compact = scenario == "compact" || scenario == "background",
                         )
-                        when (scenario) {
-                            "background" -> Unit
-                            "settings-iqamah", "settings-appearance", "settings-qr" -> SettingsShell(
+                        when {
+                            scenario == "background" -> Unit
+                            scenario in setOf("settings-iqamah", "settings-appearance", "settings-qr") -> SettingsShell(
                                 initialDestination = when (scenario) {
                                     "settings-iqamah" -> SettingsDestination.IQAMAH
                                     "settings-appearance" -> SettingsDestination.APPEARANCE
                                     else -> SettingsDestination.CAMPAIGNS
                                 },
                                 onDestinationChanged = {}, onExit = {}, preferences = preferences,
+                                clock = Clock.fixed(instant, ZoneOffset.UTC),
                                 schedule = schedule, campaignPreview = campaign.copy(preview = true),
                                 onIqamahConfigurationChanged = {}, onQrConfigurationChanged = {},
                                 onShowIqamahOnScheduleChanged = {}, onScheduleLayoutModeChanged = {},
                                 onBackgroundStyleChanged = {},
                             )
-                            "compact" -> CompactPrayerDisplay(
-                                state = requireNotNull(evidenceDisplayState),
+                            evidenceDisplayState != null -> CompactPrayerDisplay(
+                                state = evidenceDisplayState,
                                 retentionOffset = screenRetentionOffsetAt(instant),
                                 requestInitialFocus = false,
                                 onOpenSettings = {},

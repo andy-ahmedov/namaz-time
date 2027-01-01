@@ -4,6 +4,41 @@ This is the living execution plan. Update statuses, evidence and decisions after
 
 Status values: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`.
 
+## Android TV display and recovery audit — 2027-01-01
+
+Status: IN_PROGRESS. Branch `codex/tv-design-stability-2027` from `d1b7e41`.
+
+`CONFIRMED_RUNTIME` — On API 36 at 1920×1080, the old debug installation
+showed an expired schedule. Updating it in place to code 11 restored January.
+The city timetable left empty iqamah cells in both layouts and a duplicate
+countdown on the standard screen. The compact screen omitted the exact next
+event time from its card. The focused background and the selected one were
+hard to distinguish.
+
+`PROPOSAL` — Address local read recovery first, then time hierarchy, day-based
+iqamah visibility, settings focus and preview. Verify the signed code 12 pilot
+over code 11, compare baseline and optimized test artifacts, and keep R8 opt-in.
+The January source, time semantics, pilot keys and persisted schema are unchanged.
+Rollback requires a higher code signed by the same key with the current schedule.
+
+Open UI references were reviewed as design notes and still previews only.
+[Apple TV Shots](https://github.com/21ar/open-ui/blob/main/guides/references/1712892259/DESIGN.md)
+informed the fixed preview above the filmstrip. [District Shots](https://github.com/21ar/open-ui/blob/main/guides/references/1962185361/DESIGN.md)
+informed the reason, next action and secondary diagnostic code hierarchy.
+Neither assets nor motion sequences were imported.
+
+`PROPOSAL` — Use a single countdown with the exact event time, preserve the
+compact left half and retain status independently of iqamah. Derive visibility
+from today's resolved times plus the operator switch. A failed Room read must
+clear the display, retry transient I/O at most twice after bootstrap and keep
+manual local retry reachable. Show validity in Settings starting seven days
+before expiry. A remote navigation regression exercised an unattached focus
+requester at the edge of the donation filmstrip. Use lazy focus traversal and
+a stable gallery entry target. Both galleries preview on focus without writes.
+
+`UNKNOWN` — Physical-TV readability, scanning distance and long-term thermal
+behavior remain hardware checks. No verified February schedule is bundled.
+
 ## Ulyanovsk pilot schedule — 2027-01-01
 
 Status: DONE for the available January table.

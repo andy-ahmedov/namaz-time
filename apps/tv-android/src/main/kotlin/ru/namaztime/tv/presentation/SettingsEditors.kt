@@ -1,5 +1,6 @@
 package ru.namaztime.tv.presentation
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -167,6 +167,7 @@ internal fun MosqueIdentitySettingsEditor(
 
 @Composable
 internal fun DonationSettingsEditor(
+    reducedMotion: Boolean = true,
     configuration: OperatorDonationConfiguration,
     onConfigurationChange: (OperatorDonationConfiguration) -> Unit,
     entryRequester: FocusRequester,
@@ -181,14 +182,11 @@ internal fun DonationSettingsEditor(
     val phoneRequester = remember { FocusRequester() }
     val gratitudeRequester = remember { FocusRequester() }
     val choices = remember { DonationImageStyle.entries.map { it.id } }
-    val imageRequesters = remember { choices.associateWith { FocusRequester() } }
-    val listState = rememberLazyListState()
-    var focusedIndex by remember {
-        mutableStateOf(choices.indexOf(configuration.imageStyleId).coerceAtLeast(0))
-    }
-    LaunchedEffect(focusedIndex) {
-        listState.animateScrollToItem(focusedIndex)
-    }
+    val galleryRequester = remember { FocusRequester() }
+    val listState = rememberLazyListState(choices.indexOf(configuration.imageStyleId).coerceAtLeast(0))
+    var focusedIndex by remember { mutableStateOf<Int?>(null) }
+    val previewId = focusedIndex?.let { choices[it] } ?: configuration.imageStyleId
+    GalleryScroll(listState, focusedIndex, reducedMotion)
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -295,7 +293,7 @@ internal fun DonationSettingsEditor(
                 placeholder = appString(R.string.donation_gratitude_hint),
                 requester = gratitudeRequester,
                 previousRequester = cardNumberRequester,
-                nextRequester = imageRequesters.getValue(choices.first()),
+                nextRequester = galleryRequester,
                 modifier = Modifier.testTag(SETTINGS_DONATION_GRATITUDE_FIELD_TAG),
                 compact = true,
             )
@@ -323,14 +321,15 @@ internal fun DonationSettingsEditor(
                     )
                     .testTag(SETTINGS_DONATION_SELECTED_PREVIEW_TAG),
             ) {
-                val selectedStyle = DonationImageStyle.entries.firstOrNull {
-                    it.id == configuration.imageStyleId
+                val previewStyle = DonationImageStyle.entries.firstOrNull {
+                    it.id == previewId
                 }
                 TvLocalImage(
-                    resourceId = (selectedStyle ?: DonationImageStyle.MOSQUE).drawableRes,
+                    contentDescription = previewStyle?.let { appString(it.labelRes) },
+                    resourceId = (previewStyle ?: DonationImageStyle.MOSQUE).drawableRes,
                     slot = OperatorImageSlot.DONATION,
                     assetVersion = customAssetVersion,
-                    customEnabled = configuration.imageStyleId == CUSTOM_DONATION_IMAGE_STYLE_ID,
+                    customEnabled = previewId == CUSTOM_DONATION_IMAGE_STYLE_ID,
                     modifier = Modifier.fillMaxSize(),
                 )
                 Box(
@@ -346,6 +345,8 @@ internal fun DonationSettingsEditor(
                     .height(if (compact) 52.dp else 64.dp)
                     .clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
                     .background(NamazTvTheme.colors.surfaceTop.copy(alpha = 0.72f))
+                    .focusRequester(galleryRequester)
+                    .focusGroup()
                     .testTag(SETTINGS_DONATION_FILMSTRIP_TAG),
                 contentPadding = PaddingValues(horizontal = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -358,7 +359,7 @@ internal fun DonationSettingsEditor(
                     val focused = focusedIndex == it
                     Button(
                         onClick = {
-                            onConfigurationChange(configuration.copy(imageStyleId = styleId))
+                            if (!selected) onConfigurationChange(configuration.copy(imageStyleId = styleId))
                         },
                         contentPadding = PaddingValues(0.dp),
                         colors = ButtonDefaults.colors(
@@ -374,22 +375,19 @@ internal fun DonationSettingsEditor(
                             .height(if (compact) 42.dp else 54.dp)
                             .testTag("$SETTINGS_DONATION_IMAGE_TAG_PREFIX$styleId")
                             .semantics { this.selected = selected }
-                            .focusRequester(imageRequesters.getValue(styleId))
                             .focusProperties {
-                                choices.getOrNull(it - 1)?.let { left = imageRequesters.getValue(it) }
-                                choices.getOrNull(it + 1)?.let { right = imageRequesters.getValue(it) }
                                 up = gratitudeRequester
                                 down = saveRequester
                             }
                             .onFocusChanged { state ->
-                                if (state.isFocused) focusedIndex = it
+                                if (state.isFocused) focusedIndex = it else if (focusedIndex == it) focusedIndex = null
                             }
                             .border(
-                                if (selected || focused) 3.dp else 1.dp,
-                                if (selected || focused) {
-                                    NamazTvTheme.colors.accent
-                                } else {
-                                    NamazTvTheme.colors.surfaceOutline
+                                if (focused) 3.dp else if (selected) 2.dp else 1.dp,
+                                when {
+                                    focused -> Color.White
+                                    selected -> NamazTvTheme.colors.accent
+                                    else -> NamazTvTheme.colors.surfaceOutline
                                 },
                                 RoundedCornerShape(8.dp),
                             ),

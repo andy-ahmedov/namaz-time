@@ -331,17 +331,15 @@ repository gates for the final change. Any emulator or physical-device exercise
 must state its actual scope; low-end frame time, memory and long-run recovery
 remain separate measurements rather than consequences of geometry tests.
 
-### Standard secondary countdown (A11)
+### Single countdown and conditional iqamah
 
-Native Compose tests require complete secondary countdown text and measured
-containment within the bottom strip at 720p/1080p/4K. Cover Russian/English,
-long event labels, QR present/absent, source warnings and the real
-`SNAPSHOT_PREVIOUS_RESTORED` support-code branch, Friday sessions,
-three-digit hours and the unavailable placeholder. Constrained labels must
-ellipsize without overlapping the numeric value. The A01 app-shell recovery
-matrix additionally checks exact `00:40:00` text without visual overflow while
-the preference warning is present. Keep primary countdown and D-pad checks.
-Local native rendering does not replace physical-TV acceptance.
+Native Compose tests check the primary countdown inside the event card and
+the nearest iqamah in the footer at 720p, 1080p and 4K density. Exercise both
+languages, QR on/off, source and recovery warnings, Friday sessions and long
+labels. Cross mosque midnight with no times followed by one applicable rule
+in both layouts. The displayed switch preference survives. Cover the last
+event and the first uncovered day. Check bounded retries for a failed local
+read, manual recovery, and rejection of corrupt data.
 
 ### Local image decoding and sharing (A03)
 

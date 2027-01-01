@@ -234,11 +234,8 @@ class NamazTvAppPreferencesRecoveryTest {
                 compose.onNodeWithText(if (language == "ru") "ТЕСТОВЫЕ ДАННЫЕ" else "TEST DATA").assertIsDisplayed()
                 assertCountdownFitsItsCard("$profile/${layout.id}/$language")
                 if (layout == ScheduleLayoutMode.STANDARD) {
-                    val secondaryLayouts = mutableListOf<TextLayoutResult>()
-                    compose.onNodeWithTag(IQAMAH_STRIP_COUNTDOWN_TAG, useUnmergedTree = true)
-                        .assertTextEquals("00:40:00")
-                        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(secondaryLayouts) }
-                    assertFalse("$profile/$language secondary countdown overflows", secondaryLayouts.single().hasVisualOverflow)
+                    compose.onNodeWithTag(COUNTDOWN_TEST_TAG).assertTextEquals("00:40:00")
+                    compose.onNodeWithTag(IQAMAH_STRIP_TAG).assertIsDisplayed()
                 }
             }
         }

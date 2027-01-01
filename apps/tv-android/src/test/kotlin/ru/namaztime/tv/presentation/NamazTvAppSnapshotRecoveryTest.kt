@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -108,6 +111,40 @@ class NamazTvAppSnapshotRecoveryTest {
         compose.onNodeWithTag(MAIN_PRAYER_DISPLAY_TAG).assertIsDisplayed()
         compose.onNodeWithTag(MAIN_DISPLAY_SETTINGS_TAG).assertIsFocused()
         assertEquals("Returning to display must retain the collector", 2, repository.collections)
+    }
+
+    @Test
+    fun boundedRetriesRecoverOrStopAndNeverRetryCorruptData() = runTest {
+        val failed = RecoverableScheduleRepository(IOException())
+        val states = failed.observeForDisplay(retryTransient = true).toList()
+        assertEquals(3, failed.collections)
+        assertEquals(List(3) { DisplayScheduleState.Diagnostic("SNAPSHOT_DATABASE_READ_FAILED") }, states)
+
+        val recovered = RecoverableScheduleRepository(IOException())
+        val result = recovered.observeForDisplay(retryTransient = true).first {
+            recovered.recovered = true
+            it is DisplayScheduleState.Available
+        }
+        assertEquals(DisplayScheduleState.Available(recoveredSchedule), result)
+        assertEquals(2, recovered.collections)
+
+        val corrupt = RecoverableScheduleRepository(CorruptLocalSnapshotException("invalid_snapshot_content"))
+        assertEquals(1, corrupt.observeForDisplay(retryTransient = true).toList().size)
+        assertEquals(1, corrupt.collections)
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun remoteRetriesLocalReadWithoutRestartingActivity() {
+        val repository = RecoverableScheduleRepository(IOException())
+        showApp(repository)
+        compose.onNodeWithTag(MAIN_DISPLAY_SETTINGS_TAG).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
+        compose.runOnIdle { repository.recovered = true }
+        compose.onNodeWithTag("schedule-retry").assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithTag(MAIN_PRAYER_DISPLAY_TAG).assertIsDisplayed()
+        assertEquals(2, repository.collections)
     }
 
     private fun assertBootstrapRecovers(failure: Exception, supportCode: String) {

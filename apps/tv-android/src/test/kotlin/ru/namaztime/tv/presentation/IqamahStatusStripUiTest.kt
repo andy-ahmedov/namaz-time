@@ -29,14 +29,14 @@ class IqamahStatusStripUiTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    fun completeSecondaryCountdownAt720p() = assertCountdownFits()
+    fun singleCountdownAndIqamahAt720p() = assertCountdownFits()
 
     @Test
-    fun completeSecondaryCountdownAt1080p() = assertCountdownFits()
+    fun singleCountdownAndIqamahAt1080p() = assertCountdownFits()
 
     @Test
     @Config(qualifiers = "w1280dp-h720dp-land-xxhdpi")
-    fun completeSecondaryCountdownAt4k() = assertCountdownFits()
+    fun singleCountdownAndIqamahAt4k() = assertCountdownFits()
 
     private fun assertCountdownFits() {
         val state = mutableStateOf(fixture())
@@ -53,7 +53,6 @@ class IqamahStatusStripUiTest {
             }
         }
 
-        var sawEllipsizedLabel = false
         for (lang in listOf("ru", "en")) for (qr in listOf(false, true)) {
             for (warning in listOf("none", "source", "recovery")) for (value in listOf("00:40:00", "125:34:56", "—:——:——")) {
                 val label = if (lang == "ru") "До следующего пятничного джума-намаза" else "Until the next Friday Jumu’ah prayer"
@@ -69,7 +68,7 @@ class IqamahStatusStripUiTest {
                     )
                 }
                 val scenario = "$lang/qr=$qr/warning=$warning/$value"
-                val countdown = compose.onNodeWithTag(IQAMAH_STRIP_COUNTDOWN_TAG, useUnmergedTree = true)
+                val countdown = compose.onNodeWithTag(COUNTDOWN_TEST_TAG, useUnmergedTree = true)
                     .assertIsDisplayed().assertTextEquals(value)
                 val layouts = mutableListOf<TextLayoutResult>()
                 countdown.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -77,19 +76,15 @@ class IqamahStatusStripUiTest {
                 assertFalse("$scenario: complete countdown must fit", text.hasVisualOverflow)
                 assertEquals("$scenario: all digits laid out", value.length, text.getLineEnd(0, visibleEnd = true))
                 val bounds = countdown.fetchSemanticsNode().boundsInRoot
-                val strip = compose.onNodeWithTag(IQAMAH_STRIP_TAG).fetchSemanticsNode().boundsInRoot
-                assertTrue("$scenario: countdown starts inside strip", bounds.left >= strip.left && bounds.top >= strip.top)
-                assertTrue("$scenario: no ancestor clipping", bounds.left + text.size.width <= strip.right + 1f &&
-                    bounds.top + text.size.height <= strip.bottom + 1f)
+                val card = compose.onNodeWithTag(NEXT_EVENT_CARD_TAG).fetchSemanticsNode().boundsInRoot
+                assertTrue("$scenario: countdown starts inside card", bounds.left >= card.left && bounds.top >= card.top)
+                assertTrue("$scenario: no ancestor clipping", bounds.left + text.size.width <= card.right + 1f &&
+                    bounds.top + text.size.height <= card.bottom + 1f)
 
-                val event = compose.onNodeWithTag(IQAMAH_STRIP_EVENT_LABEL_TAG, useUnmergedTree = true)
-                    .assertIsDisplayed().assertTextEquals(label)
-                val labelLayouts = mutableListOf<TextLayoutResult>()
-                event.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(labelLayouts) }
-                val labelLayout = labelLayouts.single()
-                assertTrue("$scenario: retain room for event label", labelLayout.size.width > 0)
-                assertTrue("$scenario: label and digits do not overlap", event.fetchSemanticsNode().boundsInRoot.right <= bounds.left)
-                sawEllipsizedLabel = sawEllipsizedLabel || labelLayout.isLineEllipsized(0)
+                compose.onNodeWithTag(NEXT_EVENT_LABEL_TAG).assertTextEquals("$label  ·  12:40")
+                compose.onNodeWithTag(IQAMAH_STRIP_TAG).assertIsDisplayed()
+                compose.onNodeWithText("Икамат · Зухр").assertIsDisplayed()
+                compose.onNodeWithTag("iqamah-summary-time").assertIsDisplayed().assertTextEquals("12:15")
                 compose.onNodeWithTag(JUMUAH_SESSION_TEST_TAG_PREFIX + "synthetic-friday").assertIsDisplayed()
                 if (qr) compose.onNodeWithTag(QR_CAMPAIGN_PANEL_TAG).assertIsDisplayed()
                 if (warning == "source") compose.onNodeWithText(state.value.sourceLabel).assertIsDisplayed()
@@ -99,7 +94,6 @@ class IqamahStatusStripUiTest {
                 }
             }
         }
-        assertTrue("Constrained labels should ellipsize while countdowns remain complete", sawEllipsizedLabel)
     }
 
     private fun fixture() = PrayerDisplayUiState(

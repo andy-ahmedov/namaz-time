@@ -162,7 +162,7 @@ class DisplaySchedulePreparationTest {
     fun countdownPolicyChangeInvalidatesPreparedEventSelection() {
         showDisplay()
         complete(0)
-        compose.onNodeWithTag(NEXT_EVENT_NAME_TAG).assertTextEquals("Фаджр · икамат")
+        compose.onNodeWithTag(NEXT_EVENT_NAME_TAG).assertTextEquals("Фаджр")
 
         compose.runOnIdle { preferences.value = preferences.value.copy(showIqamahOnSchedule = false) }
         assertLoading()

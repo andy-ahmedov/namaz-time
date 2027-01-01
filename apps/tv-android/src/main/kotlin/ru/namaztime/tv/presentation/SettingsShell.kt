@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectableGroup
@@ -49,6 +50,11 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
+import java.time.Clock
+import java.time.DateTimeException
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.delay
 import ru.namaztime.tv.AppBuildIdentity
 import ru.namaztime.tv.R
 import ru.namaztime.tv.repository.LocalPrayerSchedule
@@ -84,6 +90,20 @@ data class OperatorImagePickerFocusRequest(
     val token: Long,
 )
 
+internal fun coverageNotice(schedule: LocalPrayerSchedule, clock: Clock, strings: AppStrings): String? {
+    return try {
+        val today = LocalDate.now(clock.withZone(ZoneId.of(schedule.timezoneId)))
+        val end = LocalDate.parse(schedule.coverageTo)
+        when {
+            today > end -> strings.get(R.string.schedule_expired_on, end)
+            today >= end.minusDays(7) -> strings.get(R.string.schedule_valid_until, end)
+            else -> null
+        }
+    } catch (_: DateTimeException) {
+        null
+    }
+}
+
 @Composable
 fun SettingsShell(
     initialDestination: SettingsDestination,
@@ -113,7 +133,19 @@ fun SettingsShell(
     donationAssetVersion: Long = 0L,
     imagePickerFocusRequest: OperatorImagePickerFocusRequest? = null,
     onOpenSystemSettings: (() -> Unit)? = null,
+    clock: Clock = Clock.systemUTC(),
 ) {
+    val strings = appStrings()
+    var coverage by remember(schedule, clock, strings) {
+        mutableStateOf(schedule?.let { coverageNotice(it, clock, strings) })
+    }
+    LaunchedEffect(schedule, clock, strings) {
+        if (schedule == null) return@LaunchedEffect
+        while (true) {
+            delay(60_000L)
+            coverage = coverageNotice(schedule, clock, strings)
+        }
+    }
     val navigationRequesters = remember {
         SettingsDestination.entries.associateWith { FocusRequester() }
     }
@@ -122,11 +154,11 @@ fun SettingsShell(
     var selectedRoute by rememberSaveable { mutableStateOf(initialDestination.route) }
     val selectedDestination = SettingsDestination.fromRoute(selectedRoute)
 
-    LaunchedEffect(initialDestination) {
-        selectedRoute = initialDestination.route
+    // A delayed preference write must not steal focus from the active editor.
+    LaunchedEffect(Unit) {
         withFrameNanos { }
         withFrameNanos { }
-        runCatching { navigationRequesters.getValue(initialDestination).requestFocus() }
+        runCatching { navigationRequesters.getValue(selectedDestination).requestFocus() }
     }
 
     LaunchedEffect(imagePickerFocusRequest?.token) {
@@ -158,24 +190,26 @@ fun SettingsShell(
                         .selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = appString(R.string.settings_title),
-                        modifier = Modifier
-                            .semantics { heading() }
-                            .padding(bottom = 4.dp),
-                        color = NamazTvTheme.colors.textPrimary,
-                        fontSize = 26.sp,
-                        lineHeight = 32.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = appString(R.string.settings_title),
+                            modifier = Modifier.semantics { heading() },
+                            color = NamazTvTheme.colors.textPrimary,
+                            fontSize = if (coverage == null) 26.sp else 20.sp,
+                            lineHeight = 32.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        coverage?.let { notice ->
+                            Spacer(Modifier.weight(1f))
+                            Text(notice, fontSize = 13.sp, color = NamazTvTheme.colors.warning)
+                        }
+                    }
                     SettingsDestination.entries.forEach { destination ->
                         val isSelected = selectedRoute == destination.route
                         val navigationShape = RoundedCornerShape(12.dp)
                         Button(
                             onClick = {
                                 navigationRequesters.getValue(destination).requestFocus()
-                                selectedRoute = destination.route
-                                onDestinationChanged(destination)
                             },
                             colors = ButtonDefaults.colors(
                                 containerColor = if (isSelected) {
@@ -840,6 +874,7 @@ private fun SettingsContent(
                 )
             }
             AppearanceBackgroundGallery(
+                reducedMotion = preferences.reducedMotion,
                 transparency = preferences.scheduleBlockTransparency,
                 selectedStyleId = preferences.backgroundStyleId,
                 onStyleSelected = onBackgroundStyleChanged,
@@ -854,6 +889,7 @@ private fun SettingsContent(
     }
     if (destination == SettingsDestination.DONATION) {
         DonationSettingsEditor(
+            reducedMotion = preferences.reducedMotion,
             configuration = donationConfiguration,
             onConfigurationChange = onDonationConfigurationChange,
             entryRequester = entryRequester,
@@ -995,7 +1031,21 @@ private fun SettingsDetail(label: String, value: String, compact: Boolean) {
 }
 
 @Composable
+internal fun GalleryScroll(listState: LazyListState, index: Int?, reducedMotion: Boolean) {
+    LaunchedEffect(index, reducedMotion) {
+        if (index == null) return@LaunchedEffect
+        val layout = listState.layoutInfo
+        val item = layout.visibleItemsInfo.firstOrNull { it.index == index }
+        if (item != null && item.offset >= 0 && item.offset + item.size <= layout.viewportEndOffset) {
+            return@LaunchedEffect
+        }
+        if (reducedMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index)
+    }
+}
+
+@Composable
 private fun AppearanceBackgroundGallery(
+    reducedMotion: Boolean,
     transparency: Int,
     selectedStyleId: String,
     onStyleSelected: ((String) -> Unit)?,
@@ -1006,13 +1056,10 @@ private fun AppearanceBackgroundGallery(
     modifier: Modifier = Modifier,
 ) {
     val choices = remember { TvBackgroundStyle.entries.map { it.id } }
-    val listState = rememberLazyListState()
-    var focusedIndex by rememberSaveable {
-        mutableStateOf(choices.indexOf(selectedStyleId).coerceAtLeast(0))
-    }
-    LaunchedEffect(focusedIndex) {
-        listState.animateScrollToItem(focusedIndex)
-    }
+    val listState = rememberLazyListState(choices.indexOf(selectedStyleId).coerceAtLeast(0))
+    var focusedIndex by remember { mutableStateOf<Int?>(null) }
+    val previewId = focusedIndex?.let { choices[it] } ?: selectedStyleId
+    GalleryScroll(listState, focusedIndex, reducedMotion)
 
     Column(
         modifier = modifier.fillMaxWidth().focusRequester(entryRequester).focusGroup(),
@@ -1037,12 +1084,13 @@ private fun AppearanceBackgroundGallery(
                         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
                     ),
             ) {
-                val selectedStyle = TvBackgroundStyle.entries.firstOrNull { it.id == selectedStyleId }
+                val previewStyle = TvBackgroundStyle.entries.firstOrNull { it.id == previewId }
                 TvLocalImage(
-                    resourceId = (selectedStyle ?: TvBackgroundStyle.entries.first()).drawableRes,
+                    contentDescription = previewStyle?.let { appString(it.labelRes) },
+                    resourceId = (previewStyle ?: TvBackgroundStyle.entries.first()).drawableRes,
                     slot = OperatorImageSlot.BACKGROUND,
                     assetVersion = customAssetVersion,
-                    customEnabled = selectedStyleId == CUSTOM_BACKGROUND_STYLE_ID,
+                    customEnabled = previewId == CUSTOM_BACKGROUND_STYLE_ID,
                     modifier = Modifier.fillMaxSize(),
                 )
                 Box(
@@ -1079,7 +1127,7 @@ private fun AppearanceBackgroundGallery(
                 val selected = selectedStyleId == styleId
                 val focused = focusedIndex == it
                 Button(
-                    onClick = { onStyleSelected?.invoke(styleId) },
+                    onClick = { if (!selected) onStyleSelected?.invoke(styleId) },
                     enabled = onStyleSelected != null,
                     contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.colors(
@@ -1099,14 +1147,14 @@ private fun AppearanceBackgroundGallery(
                             down = nextRequester
                         }
                         .onFocusChanged { state ->
-                            if (state.isFocused) focusedIndex = it
+                            if (state.isFocused) focusedIndex = it else if (focusedIndex == it) focusedIndex = null
                         }
                         .border(
-                            width = if (selected || focused) 3.dp else 1.dp,
-                            color = if (selected || focused) {
-                                NamazTvTheme.colors.accent
-                            } else {
-                                NamazTvTheme.colors.surfaceOutline
+                            width = if (focused) 3.dp else if (selected) 2.dp else 1.dp,
+                            color = when {
+                                focused -> Color.White
+                                selected -> NamazTvTheme.colors.accent
+                                else -> NamazTvTheme.colors.surfaceOutline
                             },
                             shape = RoundedCornerShape(9.dp),
                         ),

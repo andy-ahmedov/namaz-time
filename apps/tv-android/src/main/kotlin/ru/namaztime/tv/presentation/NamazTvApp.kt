@@ -4,7 +4,10 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteDiskIOException
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,6 +90,7 @@ import ru.namaztime.tv.repository.toCampaignInput
 import ru.namaztime.tv.repository.toDonationCampaignInput
 import java.io.IOException
 import java.time.Clock
+import java.time.LocalDate
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZoneId
@@ -96,6 +100,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -351,8 +356,9 @@ fun NamazTvApp(
     )
     // Authentication runs once per subscription/Room invalidation. A completed
     // bootstrap explicitly retries a collector that saw pre-recovery corruption.
-    val displayScheduleFlow = remember(prayerScheduleRepository, bootstrap) {
-        prayerScheduleRepository.observeForDisplay()
+    var readAttempt by remember { mutableLongStateOf(0L) }
+    val displayScheduleFlow = remember(prayerScheduleRepository, bootstrap, readAttempt) {
+        prayerScheduleRepository.observeForDisplay(retryTransient = bootstrap is SnapshotBootstrapState.Ready)
     }
     val observedSchedule by displayScheduleFlow
         .collectAsStateWithLifecycle(initialValue = DisplayScheduleState.Unavailable)
@@ -433,7 +439,8 @@ fun NamazTvApp(
                                 donationAssetVersion = donationAssetVersion,
                                 screenRetentionShiftEnabled =
                                     preferences.screenRetentionShiftEnabled,
-                                onOpenSettings = { navController.navigate(SETTINGS_ROUTE) },
+                                onRetryRead = { readAttempt++ },
+                                onOpenSettings = { navController.navigate(SETTINGS_ROUTE) { launchSingleTop = true } },
                                 background = {
                                     TvAtmosphericBackground(
                                         styleId = preferences.backgroundStyleId,
@@ -481,6 +488,7 @@ fun NamazTvApp(
                                 },
                                 campaignPreview = campaignPreview,
                                 schedule = availableSchedule,
+                                clock = clock,
                                 preferences = preferences,
                                 buildIdentity = currentAppBuildIdentity(),
                                 pilotLocalRuntime = BuildConfig.PILOT_LOCAL_RUNTIME,
@@ -757,6 +765,7 @@ private fun DisplayRoute(
     donationQrState: QrCampaignUiState?,
     donationAssetVersion: Long,
     screenRetentionShiftEnabled: Boolean,
+    onRetryRead: () -> Unit,
     onOpenSettings: () -> Unit,
     background: @Composable () -> Unit,
 ) {
@@ -792,6 +801,7 @@ private fun DisplayRoute(
     background()
     DisplayUnavailableScreen(
         localDiagnostic = localDiagnostic,
+        onRetryRead = onRetryRead.takeIf { localDiagnostic != null },
         bootstrapState = bootstrapState,
         retentionOffset = if (screenRetentionShiftEnabled) {
             screenRetentionOffsetAt(currentInstant)
@@ -849,6 +859,8 @@ internal fun ConnectedDisplayContent(
         background()
         DisplayUnavailableScreen(
             localDiagnostic = (preparation as? PrayerSchedulePreparation.Invalid)?.supportCode,
+            schedule = schedule,
+            mosqueDate = mosqueLocalDate,
             bootstrapState = bootstrapState,
             preparing = preparation == null,
             retentionOffset = retentionOffset,
@@ -863,6 +875,8 @@ internal fun ConnectedDisplayContent(
         background()
         DisplayUnavailableScreen(
             localDiagnostic = resolution.supportCode,
+            schedule = schedule,
+            mosqueDate = mosqueLocalDate,
             bootstrapState = bootstrapState,
             retentionOffset = retentionOffset,
             onOpenSettings = onOpenSettings,
@@ -950,9 +964,29 @@ private fun DisplayUnavailableScreen(
     localDiagnostic: String?,
     bootstrapState: SnapshotBootstrapState,
     preparing: Boolean = false,
+    schedule: LocalPrayerSchedule? = null,
+    mosqueDate: LocalDate? = null,
+    onRetryRead: (() -> Unit)? = null,
     retentionOffset: DpOffset = DpOffset.Zero,
     onOpenSettings: () -> Unit,
 ) {
+    val code = localDiagnostic ?: (bootstrapState as? SnapshotBootstrapState.Diagnostic)?.supportCode
+    val loading = preparing || (code == null && bootstrapState == SnapshotBootstrapState.Pending)
+    val reason = when {
+        loading -> appString(R.string.validating_local_snapshot)
+        code == "SCHEDULE_DATE_OUTSIDE_COVERAGE" && schedule != null && mosqueDate != null -> {
+            val today = mosqueDate.toString()
+            val message = when {
+                today < schedule.coverageFrom -> R.string.schedule_not_started
+                today > schedule.coverageTo -> R.string.schedule_ended
+                else -> R.string.schedule_missing_day
+            }
+            appString(message, today, schedule.coverageFrom, schedule.coverageTo)
+        }
+        code == "SNAPSHOT_DATABASE_READ_FAILED" -> appString(R.string.schedule_read_failed)
+        code == null || code == "NO_LOCAL_SNAPSHOT" -> appString(R.string.no_current_local_schedule)
+        else -> appString(R.string.schedule_verification_failed)
+    }
     val settingsFocusRequester = remember { FocusRequester() }
     LaunchedEffect(settingsFocusRequester) {
         withFrameNanos { }
@@ -973,42 +1007,32 @@ private fun DisplayUnavailableScreen(
             radius = 28.dp,
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 56.dp, vertical = 48.dp),
+                modifier = Modifier.padding(horizontal = 42.dp, vertical = 28.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = when {
-                        preparing -> appString(R.string.schedule_loading)
-                        localDiagnostic != null -> appString(R.string.schedule_unavailable)
-                        else -> when (bootstrapState) {
-                            SnapshotBootstrapState.Pending -> appString(R.string.schedule_loading)
-                            is SnapshotBootstrapState.Ready -> appString(R.string.schedule_unavailable)
-                            is SnapshotBootstrapState.Diagnostic -> appString(R.string.schedule_unavailable)
-                        }
-                    },
+                    text = appString(if (loading) R.string.schedule_loading else R.string.schedule_unavailable),
                     modifier = Modifier.semantics { heading() },
-                    fontSize = 44.sp,
+                    fontSize = 34.sp,
                     color = NamazTvTheme.colors.textPrimary,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 Text(
-                    text = when {
-                        preparing -> appString(R.string.validating_local_snapshot)
-                        localDiagnostic != null -> appString(R.string.support_code, localDiagnostic)
-                        else -> when (bootstrapState) {
-                            SnapshotBootstrapState.Pending -> appString(R.string.validating_local_snapshot)
-                            is SnapshotBootstrapState.Ready ->
-                                appString(R.string.no_current_local_schedule)
-                            is SnapshotBootstrapState.Diagnostic ->
-                                appString(R.string.support_code, bootstrapState.supportCode)
-                        }
-                    },
-                    modifier = Modifier.padding(top = 16.dp, bottom = 32.dp),
-                    fontSize = 24.sp,
-                    color = NamazTvTheme.colors.textSecondary,
+                    text = reason,
+                    modifier = Modifier.padding(vertical = 14.dp),
+                    fontSize = 21.sp,
+                    color = NamazTvTheme.colors.textPrimary,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
+                if (!loading && code != null) {
+                    Text(
+                        text = appString(R.string.support_code, code),
+                        modifier = Modifier.padding(bottom = 16.dp),
+                        fontSize = 16.sp,
+                        color = NamazTvTheme.colors.textSecondary,
+                    )
+                }
                 if (
                     bootstrapState is SnapshotBootstrapState.Ready &&
                     bootstrapState.recoveryCode != null
@@ -1020,35 +1044,49 @@ private fun DisplayUnavailableScreen(
                         color = NamazTvTheme.colors.warning,
                     )
                 }
-                Button(
-                    onClick = onOpenSettings,
-                    colors = ButtonDefaults.colors(
-                        containerColor = NamazTvTheme.colors.accentSoft,
-                        contentColor = NamazTvTheme.colors.accent,
-                        focusedContainerColor = NamazTvTheme.colors.accent,
-                        focusedContentColor = NamazTvTheme.colors.backgroundBottom,
-                    ),
-                    modifier = Modifier
-                        .testTag(MAIN_DISPLAY_SETTINGS_TAG)
-                        .focusRequester(settingsFocusRequester),
-                ) {
-                    Text(appString(R.string.open_settings))
+                val buttonColors = ButtonDefaults.colors(
+                    containerColor = NamazTvTheme.colors.accentSoft,
+                    contentColor = NamazTvTheme.colors.accent,
+                    focusedContainerColor = NamazTvTheme.colors.accent,
+                    focusedContentColor = NamazTvTheme.colors.backgroundBottom,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Button(
+                        onClick = onOpenSettings,
+                        colors = buttonColors,
+                        modifier = Modifier.testTag(MAIN_DISPLAY_SETTINGS_TAG).focusRequester(settingsFocusRequester),
+                    ) {
+                        Text(appString(R.string.open_settings))
+                    }
+                    if (onRetryRead != null) {
+                        Button(onClick = onRetryRead, colors = buttonColors, modifier = Modifier.testTag("schedule-retry")) {
+                            Text(appString(R.string.device_setup_retry))
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-private sealed interface DisplayScheduleState {
+internal sealed interface DisplayScheduleState {
     data object Unavailable : DisplayScheduleState
     data class Available(val schedule: LocalPrayerSchedule) : DisplayScheduleState
     data class Diagnostic(val supportCode: String) : DisplayScheduleState
 }
 
-private fun PrayerScheduleRepository.observeForDisplay(): Flow<DisplayScheduleState> =
+internal fun PrayerScheduleRepository.observeForDisplay(retryTransient: Boolean): Flow<DisplayScheduleState> =
     observeActiveSchedule()
         .map { schedule ->
             schedule?.let(DisplayScheduleState::Available) ?: DisplayScheduleState.Unavailable
+        }
+        .retryWhen { error, attempt ->
+            val transient = error is IOException || error is SQLiteDatabaseLockedException || error is SQLiteDiskIOException
+            if (!retryTransient || !transient || attempt >= 2) return@retryWhen false
+            // Clear a previously displayed day before waiting for a fresh authenticated read.
+            emit(DisplayScheduleState.Diagnostic("SNAPSHOT_DATABASE_READ_FAILED"))
+            delay(if (attempt == 0L) 1_000L else 3_000L)
+            true
         }
         .catch { error ->
             if (error is CancellationException) throw error

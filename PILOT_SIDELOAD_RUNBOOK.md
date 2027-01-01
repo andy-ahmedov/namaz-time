@@ -53,13 +53,18 @@ certificate, snapshot or trust assets differ. Debug uses the separate
 `ru.namaztime.tv.debug` application ID and debug key, so it cannot accidentally
 occupy the retained mosque application's identity.
 
-The current handover version is `0.6.4-pilot.1` with `versionCode=11`.
+The current handover version is `0.7.0-pilot.1` with `versionCode=12`.
 The [January 2027 schedule](fixtures/pilot/ulyanovsk-2027-01/README.md)
 uses the regional authority’s city table. Diagnostics should show Ulyanovsk,
 Europe/Ulyanovsk and qualified coverage through January 31. The 2026
 mosque approval and its signed iqamah and Friday rules expired with that
 schedule. Device settings persist. Without a verified successor, February 1
-shows schedule unavailable.
+shows schedule unavailable. The Settings header warns from January 24 in
+mosque time. Check the date on the device and install a verified successor.
+Retry on the read-error panel only reopens the local schedule subscription.
+No database migration or key rotation is involved. To roll back the UI after
+installation, rebuild the prior UI with a higher version code and the current
+signed schedule. Preserve application data.
 
 Read version values from `apps/tv-android/version.properties`. Keep the
 generated APK filename and handover manifest together.

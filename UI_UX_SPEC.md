@@ -35,7 +35,10 @@ existing unavailable/diagnostic screen and keep Settings reachable. Live
 materialization mismatch reports `SNAPSHOT_LOCAL_INVALID_SNAPSHOT_CONTENT`.
 Bootstrap completion explicitly retries an early failed schedule subscription;
 ordinary preference, clock and navigation recompositions reuse it. Authentication
-and local projection execute off the UI thread.
+and local projection execute off the UI thread. Once bootstrap is ready,
+local I/O or database lock failures clear the display and retry after one and
+three seconds. Cancellation stops the collector. Corruption bypasses automatic
+retry. The remote can reopen the same local subscription from a read failure.
 
 
 ### Preparing local data
@@ -56,9 +59,14 @@ and the existing preference-read warning when applicable.
 - countdown with stable width so digits do not shift layout;
 - QR/announcement optional.
 
-The standard bottom strip reserves the complete secondary countdown before
-measuring its event label. Long labels ellipsize within the remaining space;
-they must not truncate the countdown, including with QR and source warnings.
+Both layouts show the event type and exact mosque time above the name and
+one tabular countdown. After the last covered event, show an update prompt
+in place of the timer. Show iqamah only when enabled and at least one resolved
+prayer on this mosque day has a time, including earlier prayers. Re-evaluate
+after a local edit and at midnight without changing preferences. The standard
+footer contains the nearest remaining iqamah or a completion message.
+With no times, reclaim the footer and gap while retaining any required source
+or recovery status. Compact keeps the protected left half unchanged.
 
 ### Between adhan and iqamah
 
@@ -76,7 +84,11 @@ Prayer screen continues from valid cached data. Show a small operator-action ind
 
 ### Expired/no valid data
 
-Show a safe diagnostic screen with mosque name, local clock, clear “schedule unavailable” message and support code. Do not fabricate calculated times.
+Settings shows the last covered day from seven days before expiry in the
+mosque time zone. Outside authenticated coverage, show the mosque date,
+date range, action and support code. Distinguish a future start, an expired
+range and a missing day. For unverified data show only safe diagnostic text.
+Keep Settings reachable. Never fabricate calculated times.
 
 ## Prayer grid
 
@@ -203,10 +215,11 @@ The built-in backgrounds are ten static landscape images, including the
 owner-supplied `wal_5.png` and the existing WebP assets. T033 replaces the old
 three-column gallery with the
 owner-authorized `design_item_in_the_menu.png` hierarchy: one large 16:9 preview
-of the selected background followed by one horizontally scrolling filmstrip of
-the built-in choices. Left/right moves thumbnail focus, the selected or
-focused thumbnail has a restrained champagne outline, and focus-driven
-scrolling keeps every entry reachable. The custom image is not a built-in
+of the focused background above a horizontal filmstrip. In both galleries,
+Left/Right previews without writing preferences. White marks remote focus,
+gold marks the selection. Leaving focus restores the selected preview. OK
+applies a background or updates the donation draft. Back discards an unconfirmed
+preview. Reduced motion uses immediate scrolling. The custom image is not a built-in
 thumbnail. `Choose image from TV` is an explicit action below the filmstrip and
 uses the shared T043 capability-gated picker flow. Only allowlisted IDs are
 persisted. The picker imports bounded JPEG/PNG/WebP into a validated app-local
@@ -263,7 +276,7 @@ screen-safe margins.
 
 The main display uses a centered NamazTime pill, mosque identity, a left
 next-event/countdown and local-clock stack, a right six-row prayer table and a
-bottom iqamah/next-event strip with exceptional status only when required.
+conditional iqamah strip with exceptional status only when required.
 Every prayer has a distinct original gold line
 glyph. Sunrise displays its single adhan value centered across the shared
 adhan/iqamah time area. The next row uses a side marker, border and translucent
@@ -273,8 +286,8 @@ The normal T024 display composition occupies about 71 percent of the complete
 16:9 viewport after its existing overscan-safe frame is applied. Its two main
 columns are equal. At the controlled 960×540 dp-profile comparison, the body
 starts at about y=120, the next/clock cards are about 185/128 high and the
-bottom strip starts at about y=453. The next card contains only the next-prayer
-label, event name, original line/diamond divider and fixed-width countdown.
+bottom strip, when present, starts at about y=453. The event card combines
+the event type and time, name, line/diamond divider and countdown.
 The clock card uses an original calendar glyph plus date, weekday, divider and
 local time. Location is flanked by original line/diamond ornaments. Normal
 approved provenance stays in Settings; only status requiring attention may add
@@ -615,7 +628,7 @@ expands the campaign. The mosque name fits within symmetric Settings clearance,
 with a nominal 34 sp semibold size; pill 15 sp and larger crescent; locality
 remains secondary with wider ornaments. At normalized 540 dp height, schedule
 heading is nominally 18 sp, prayer names 18 sp, OFF adhan 24 sp semibold;
-Iqamah ON preserves distinct columns and adaptive sizes. Prayer icons grow to
+Iqamah ON with daily data preserves distinct columns and adaptive sizes. Prayer icons grow to
 28 dp OFF / 21 dp ON with 5% rounded stroke, opted in only for compact.
 
 Countdown (nominal 50 sp) leads event name (32 sp) and label (17 sp); clock

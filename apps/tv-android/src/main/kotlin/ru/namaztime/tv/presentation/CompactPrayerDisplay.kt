@@ -117,7 +117,7 @@ internal fun CompactPrayerDisplay(
                         Text("NamazTime", color = CompactVisualStyle.textPrimary,
                             fontSize = (13 * scale).sp, lineHeight = (15 * scale).sp)
                     }
-                    CompactFitText(compactMosqueIdentityPresentation(state.mosqueName), MOSQUE_NAME_TEST_TAG, 34 * scale,
+                    FittedDisplayText(compactMosqueIdentityPresentation(state.mosqueName), MOSQUE_NAME_TEST_TAG, 34 * scale,
                         Modifier.fillMaxWidth().weight(1f).padding(horizontal = (42 * scale).dp).semantics { heading() },
                         weight = FontWeight.SemiBold, maxLines = 2, minSize = 18 * scale,
                         accessibilityDescription = state.mosqueName, lineHeightMultiplier = 1.08f)
@@ -126,7 +126,7 @@ internal fun CompactPrayerDisplay(
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                             CompactDivider(Modifier.width((44 * scale).dp).height((6 * scale).dp),
                                 diamondPosition = OrnamentDiamondPosition.END)
-                            CompactFitText(location, "compact-locality", 14 * scale,
+                            FittedDisplayText(location, "compact-locality", 14 * scale,
                                 Modifier.widthIn(max = (280 * scale).dp).padding(horizontal = (8 * scale).dp))
                             CompactDivider(Modifier.width((44 * scale).dp).height((6 * scale).dp),
                                 diamondPosition = OrnamentDiamondPosition.START)
@@ -192,7 +192,7 @@ private fun CompactStatusChip(
                 warning,
             )
         }
-        CompactFitText(
+        FittedDisplayText(
             value = label,
             tag = "compact-source-status-label",
             size = 10 * scale,
@@ -209,13 +209,13 @@ private fun CompactScheduleCard(state: PrayerDisplayUiState, scale: Float, modif
     val colors = CompactVisualStyle
     CompactGlassPanel(modifier.testTag(PRAYER_LIST_CARD_TAG), radius = (14 * scale).dp) {
         Column(Modifier.fillMaxSize().padding((6 * scale).dp)) {
-            CompactFitText(appString(R.string.compact_prayer_schedule), COMPACT_SCHEDULE_HEADING_TAG,
+            FittedDisplayText(appString(R.string.compact_prayer_schedule), COMPACT_SCHEDULE_HEADING_TAG,
                 18 * scale, Modifier.fillMaxWidth().height((29 * scale).dp).semantics { heading() }, color = colors.accent)
             CompactDivider(Modifier.fillMaxWidth().height((6 * scale).dp))
             if (state.showIqamahOnSchedule) {
                 Row(Modifier.fillMaxWidth().height((17 * scale).dp), horizontalArrangement = Arrangement.End) {
-                    CompactFitText(appString(R.string.adhan_column), "compact-adhan-heading", 10 * scale, Modifier.width((43 * scale).dp))
-                    CompactFitText(appString(R.string.iqamah_column), "compact-iqamah-heading", 10 * scale, Modifier.width((43 * scale).dp))
+                    FittedDisplayText(appString(R.string.adhan_column), "compact-adhan-heading", 10 * scale, Modifier.width((43 * scale).dp))
+                    FittedDisplayText(appString(R.string.iqamah_column), "compact-iqamah-heading", 10 * scale, Modifier.width((43 * scale).dp))
                 }
             }
             state.rows.forEachIndexed { index, row ->
@@ -271,20 +271,20 @@ private fun CompactScheduleCard(state: PrayerDisplayUiState, scale: Float, modif
                     ) {
                         PrayerIcon(row.id, Modifier.fillMaxSize(), tint = colors.accent, strokeFraction = .05f)
                     }
-                    CompactFitText(row.label, "compact-prayer-name-${row.id}", (if (state.showIqamahOnSchedule) 14 else 18) * scale,
+                    FittedDisplayText(row.label, "compact-prayer-name-${row.id}", (if (state.showIqamahOnSchedule) 14 else 18) * scale,
                         Modifier.weight(1f).fillMaxHeight(), align = TextAlign.Start, minSize = 11 * scale)
-                    CompactFitText(row.adhan, "compact-adhan-${row.id}", (if (state.showIqamahOnSchedule) 18 else 24) * scale,
+                    FittedDisplayText(row.adhan, "compact-adhan-${row.id}", (if (state.showIqamahOnSchedule) 18 else 24) * scale,
                         Modifier.width(((if (state.showIqamahOnSchedule) 43 else 64) * scale).dp).fillMaxHeight(),
                         weight = FontWeight.SemiBold, align = TextAlign.End,
                         minSize = (if (state.showIqamahOnSchedule) 12 else 15) * scale,
                         lineHeightMultiplier = 1.0f)
-                    if (state.showIqamahOnSchedule) CompactFitText(row.iqamah ?: "—", "compact-iqamah-${row.id}", 15 * scale,
+                    if (state.showIqamahOnSchedule) FittedDisplayText(row.iqamah ?: "—", "compact-iqamah-${row.id}", 15 * scale,
                         Modifier.width((38 * scale).dp).fillMaxHeight(), color = colors.textSecondary, align = TextAlign.End)
                 }
                 if (index < state.rows.lastIndex) TvFadingHairline(Modifier.fillMaxWidth().height(.5.dp), colors.separator)
             }
             state.jumuahSessions.forEach { session ->
-                CompactFitText(session.text, JUMUAH_SESSION_TEST_TAG_PREFIX + session.id, 11 * scale,
+                FittedDisplayText(session.text, JUMUAH_SESSION_TEST_TAG_PREFIX + session.id, 11 * scale,
                     Modifier.fillMaxWidth().height((17 * scale).dp), color = colors.accent)
             }
         }
@@ -298,14 +298,15 @@ private fun CompactNextCard(state: PrayerDisplayUiState, scale: Float, modifier:
             NextPrayerWatermark(Modifier.fillMaxSize().testTag(NEXT_EVENT_WATERMARK_TAG))
             Column(Modifier.fillMaxSize().padding(horizontal = (10 * scale).dp, vertical = (8 * scale).dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                CompactFitText(appString(R.string.next_prayer), NEXT_EVENT_LABEL_TAG, 15 * scale,
-                    Modifier.fillMaxWidth().weight(.20f), color = CompactVisualStyle.accent,
+                FittedDisplayText(state.eventHeading, NEXT_EVENT_LABEL_TAG, 15 * scale,
+                    Modifier.fillMaxWidth().weight(if (state.nextEventTime == null) .38f else .20f), color = CompactVisualStyle.accent,
                     minSize = 10 * scale, lineHeightMultiplier = 1.05f)
-                CompactFitText(state.nextPrayerLabel, NEXT_EVENT_NAME_TAG, 32 * scale,
+                FittedDisplayText(state.nextPrayerLabel, NEXT_EVENT_NAME_TAG, 32 * scale,
                     Modifier.fillMaxWidth().weight(.31f), weight = FontWeight.Medium, minSize = 17 * scale)
+                if (state.nextEventTime == null) return@Column
                 CompactDivider(Modifier.fillMaxWidth(.78f).height((9 * scale).dp).testTag(NEXT_EVENT_DIVIDER_TAG))
                 val description = appString(R.string.countdown_accessibility, state.countdown)
-                CompactFitText(state.countdown, COUNTDOWN_TEST_TAG, 50 * scale,
+                FittedDisplayText(state.countdown, COUNTDOWN_TEST_TAG, 50 * scale,
                     Modifier.fillMaxWidth().weight(.49f),
                     color = CompactVisualStyle.accent, weight = FontWeight.SemiBold, minSize = 24 * scale,
                     displayNumeral = true, accessibilityDescription = description)
@@ -321,12 +322,12 @@ private fun CompactClockCard(state: PrayerDisplayUiState, scale: Float, modifier
             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 CalendarGlyph(Modifier.size((34 * scale).dp).testTag(CALENDAR_ICON_TAG), tint = CompactVisualStyle.accent)
                 Column(Modifier.weight(1f).heightIn(max = (40 * scale).dp).fillMaxHeight()) {
-                    CompactFitText(state.dateLabel, DATE_LABEL_TAG, 15 * scale, Modifier.fillMaxWidth().weight(1.2f))
-                    CompactFitText(state.weekdayLabel, WEEKDAY_LABEL_TAG, 13 * scale, Modifier.fillMaxWidth().weight(1f),
+                    FittedDisplayText(state.dateLabel, DATE_LABEL_TAG, 15 * scale, Modifier.fillMaxWidth().weight(1.2f))
+                    FittedDisplayText(state.weekdayLabel, WEEKDAY_LABEL_TAG, 13 * scale, Modifier.fillMaxWidth().weight(1f),
                         color = CompactVisualStyle.textSecondary)
                 }
             }
-            CompactFitText(state.mosqueLocalTime, LOCAL_CLOCK_VALUE_TAG, 48 * scale,
+            FittedDisplayText(state.mosqueLocalTime, LOCAL_CLOCK_VALUE_TAG, 48 * scale,
                 Modifier.fillMaxWidth().weight(1.3f), weight = FontWeight.SemiBold, minSize = 26 * scale,
                 displayNumeral = true, accessibilityDescription = state.mosqueLocalTime)
         }
@@ -352,14 +353,14 @@ private fun CompactCampaignCard(state: QrCampaignUiState, scale: Float, metrics:
                 ReferenceQrCode(state, metrics.qrSize, Modifier.testTag(QR_ELEGANT_FRAME_TAG), framePadding = (4 * scale).dp)
                 CompactVerticalDivider(Modifier.width((8 * scale).dp).fillMaxHeight(.88f).testTag(QR_ORNAMENT_DIVIDER_TAG))
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    CompactFitText(appString(campaignKindResource(state.kind)), "compact-campaign-kind", 24 * scale,
+                    FittedDisplayText(appString(campaignKindResource(state.kind)), "compact-campaign-kind", 24 * scale,
                         Modifier.fillMaxWidth().height((29 * scale).dp), color = CompactVisualStyle.accent, align = TextAlign.Start)
                     CompactDivider(Modifier.fillMaxWidth(.85f).height((7 * scale).dp))
-                    CompactFitText(state.title, QR_CAMPAIGN_TITLE_TAG, metrics.titleSize,
+                    FittedDisplayText(state.title, QR_CAMPAIGN_TITLE_TAG, metrics.titleSize,
                         Modifier.fillMaxWidth().height(metrics.titleHeight), align = TextAlign.Start,
                         maxLines = Int.MAX_VALUE, minSize = metrics.titleSize, lineHeightMultiplier = 1.05f)
                     state.subtitle?.let {
-                        CompactFitText(it, QR_CAMPAIGN_SUBTITLE_TAG, metrics.subtitleSize,
+                        FittedDisplayText(it, QR_CAMPAIGN_SUBTITLE_TAG, metrics.subtitleSize,
                             Modifier.fillMaxWidth().weight(1f), color = CompactVisualStyle.textSecondary,
                             align = TextAlign.Start, maxLines = Int.MAX_VALUE, minSize = metrics.subtitleSize,
                             lineHeightMultiplier = 1.05f)
@@ -376,7 +377,7 @@ private data class CompactCampaignMetrics(
 
 /** Fit actual font metrics to the allocated box; never silently ellipsize allowed copy. */
 @Composable
-private fun CompactFitText(
+internal fun FittedDisplayText(
     value: String, tag: String, size: Float, modifier: Modifier = Modifier,
     color: Color = CompactVisualStyle.textPrimary, weight: FontWeight = FontWeight.Normal,
     align: TextAlign = TextAlign.Center, maxLines: Int = 1, minSize: Float = size * .7f,
@@ -411,7 +412,7 @@ private fun CompactFitText(
             lineHeightMultiplier,
         ) {
             val candidates = generateSequence(size) { (it - .5f).takeIf { next -> next >= minSize } }.toList() + minSize
-            candidates.map {
+            candidates.asSequence().map {
                 TextStyle(
                     fontSize = it.sp,
                     lineHeight = (it * lineHeightMultiplier).sp,

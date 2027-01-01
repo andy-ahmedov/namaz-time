@@ -117,19 +117,19 @@ class SnapshotTrustPolicy private constructor(
     companion object {
         fun decode(bytes: ByteArray): SnapshotTrustPolicy {
             if (bytes.isEmpty() || bytes.size > 256 * 1024) throw SnapshotAuthenticityException("trust_bundle_size_invalid")
-			val text = try { bytes.decodeToString(throwOnInvalidSequence = true) } catch (_: Exception) {
-				throw SnapshotAuthenticityException("trust_bundle_invalid")
-			}
-			StrictJsonObjectKeyScanner(text, "trust_bundle_invalid").scan()
+            val text = try { bytes.decodeToString(throwOnInvalidSequence = true) } catch (_: Exception) {
+                throw SnapshotAuthenticityException("trust_bundle_invalid")
+            }
+            StrictJsonObjectKeyScanner(text, "trust_bundle_invalid").scan()
             val root = try {
-				Json.parseToJsonElement(text).jsonObject
+                Json.parseToJsonElement(text).jsonObject
             } catch (_: Exception) {
                 throw SnapshotAuthenticityException("trust_bundle_invalid")
             }
-			root.requireExactKeys(setOf("schema_version", "revision", "environment", "generated_at", "keys"))
+            root.requireExactKeys(setOf("schema_version", "revision", "environment", "generated_at", "keys"))
             if (root.string("schema_version") != "1.0") throw SnapshotAuthenticityException("trust_bundle_version_unsupported")
-			val revision = root.positiveLong("revision")
-			if (revision < 1) throw SnapshotAuthenticityException("trust_revision_invalid")
+            val revision = root.positiveLong("revision")
+            if (revision < 1) throw SnapshotAuthenticityException("trust_revision_invalid")
             val environment = root.string("environment")
             if (environment !in setOf("test", "staging", "production")) throw SnapshotAuthenticityException("trust_environment_invalid")
             val generatedAt = canonicalTrustInstant(root.string("generated_at"), "trust_generated_at_invalid")
@@ -310,12 +310,12 @@ class SnapshotAuthenticityVerifier private constructor(
         if (bytes.size > MAX_SNAPSHOT_BYTES) {
             throw SnapshotAuthenticityException("snapshot_too_large")
         }
-		val text = try { bytes.decodeToString(throwOnInvalidSequence = true) } catch (_: Exception) {
-			throw SnapshotAuthenticityException("invalid_json")
-		}
-		StrictJsonObjectKeyScanner(text, "invalid_json").scan()
+        val text = try { bytes.decodeToString(throwOnInvalidSequence = true) } catch (_: Exception) {
+            throw SnapshotAuthenticityException("invalid_json")
+        }
+        StrictJsonObjectKeyScanner(text, "invalid_json").scan()
         val root = try {
-			Json.parseToJsonElement(text).jsonObject
+            Json.parseToJsonElement(text).jsonObject
         } catch (_: Exception) {
             throw SnapshotAuthenticityException("invalid_json")
         }
@@ -370,25 +370,25 @@ class SnapshotAuthenticityVerifier private constructor(
 }
 
 private fun JsonObject.string(name: String): String = try {
-	getValue(name).jsonPrimitive.let { primitive ->
-		if (!primitive.isString) throw SnapshotAuthenticityException("json_field_invalid")
-		primitive.content
-	}
+    getValue(name).jsonPrimitive.let { primitive ->
+        if (!primitive.isString) throw SnapshotAuthenticityException("json_field_invalid")
+        primitive.content
+    }
 } catch (_: Exception) {
     throw SnapshotAuthenticityException("json_field_invalid")
 }
 
 private fun JsonObject.positiveLong(name: String): Long = try {
-	getValue(name).jsonPrimitive.let { primitive ->
-		if (primitive.isString || !primitive.content.matches(Regex("[1-9][0-9]*"))) {
-			throw SnapshotAuthenticityException("trust_revision_invalid")
-		}
-		primitive.content.toLong()
-	}
+    getValue(name).jsonPrimitive.let { primitive ->
+        if (primitive.isString || !primitive.content.matches(Regex("[1-9][0-9]*"))) {
+            throw SnapshotAuthenticityException("trust_revision_invalid")
+        }
+        primitive.content.toLong()
+    }
 } catch (error: SnapshotAuthenticityException) {
-	throw error
+    throw error
 } catch (_: Exception) {
-	throw SnapshotAuthenticityException("trust_revision_invalid")
+    throw SnapshotAuthenticityException("trust_revision_invalid")
 }
 
 private fun JsonObject.requireExactKeys(expected: Set<String>) {
@@ -400,14 +400,14 @@ private fun JsonObject.requireAllowedAndRequiredKeys(allowed: Set<String>, requi
 }
 
 private fun JsonObject.optionalString(name: String): String? = this[name]?.let {
-	try {
-		it.jsonPrimitive.let { primitive ->
-			if (!primitive.isString) throw SnapshotAuthenticityException("trust_key_invalid")
-			primitive.content
-		}
-	} catch (_: Exception) {
-		throw SnapshotAuthenticityException("trust_key_invalid")
-	}
+    try {
+        it.jsonPrimitive.let { primitive ->
+            if (!primitive.isString) throw SnapshotAuthenticityException("trust_key_invalid")
+            primitive.content
+        }
+    } catch (_: Exception) {
+        throw SnapshotAuthenticityException("trust_key_invalid")
+    }
 }
 
 private fun canonicalTrustInstant(value: String, code: String): Instant {
