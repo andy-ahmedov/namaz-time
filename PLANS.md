@@ -6,7 +6,7 @@ Status values: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`.
 
 ## Android TV display and recovery audit — 2027-01-01
 
-Status: IN_PROGRESS. Branch `codex/tv-design-stability-2027` from `d1b7e41`.
+Status: DONE for the emulator scope. Branch `codex/tv-design-stability-2027` from `d1b7e41`.
 
 `CONFIRMED_RUNTIME` — On API 36 at 1920×1080, the old debug installation
 showed an expired schedule. Updating it in place to code 11 restored January.
@@ -49,6 +49,54 @@ manual D-pad Center on the optimized test package crashed on the missing
 require Settings and Back in the runtime check and include the report parser
 tests in the portable gate. The production variant and signing rules stay
 unchanged.
+
+### Verification on 2027-01-01
+
+Implementation `333546ef43da` builds debug 0.7.0-dev and pilot 0.7.0-pilot.1
+(code 12). The signed pilot passed certificate, build identity and embedded
+asset checks. Its SHA-256 is
+`18acdab18f4de25843aff1950a859148b13428012a298b11d36cafe7e28ee3f4`.
+The last checkpoint records evidence only. Screenshots, test logs, APKs and
+mapping files remain outside Git. Sanitized local evidence is under
+`../namaztime-artifacts/tv-audit-2027-01-01/`.
+
+- `make test lint`, `make test-android-all`, `make test-android-r8` and
+  `make build-android-pilot` passed. Android ran 817 cases with 813 passes
+  and four optional external catalog/export fixture skips. Two optional
+  upstream skill checks were skipped. Lint had zero errors and 41 debug
+  warnings, down from 59. Release had 19 and r8Check had 25. An interrupted
+  debug lint invocation was rerun on clean inputs.
+- `CONFIRMED_RUNTIME` — In-place debug update, D-pad gallery preview, Back,
+  QR preservation and cold restart passed on the existing API 36 emulator.
+  Additional disposable API 36 emulators isolated the 4K, pilot and R8 runs.
+  The presentation audit used the T045 scenarios with a local runner adapted
+  for a native 4K primary display. At 1280×720, 1920×1080 and 3840×2160,
+  50/50 synthetic QR frames decoded, also after a 0.55 px blur. All 26
+  compact comparisons preserved the background on the left. On the UI
+  checkpoint `c9a372c`, automatic hiding matched manual OFF pixel for pixel
+  in both layouts at all three sizes. Adding times restored the controls.
+  Synthetic fixed-clock screens covered both coverage boundaries, the final
+  evening, tomorrow, Russian, English and mixed-direction text.
+- `CONFIRMED_RUNTIME` — The corrected R8 gate passed on a fresh emulator.
+  Both test builds retained all six current-day time pairs, entered Settings
+  and returned with Back in the same process. The optimized upgrade retained
+  the baseline report. A selected background survived a separate cold start.
+  Five process-cold `am start -W` samples per phase had median TotalTime
+  296 ms baseline and 218 ms optimized. Unsigned release APK sizes were
+  27,563,918 and 5,852,212 bytes respectively. These observations measure
+  emulator launch and artifact size only. Keep optimization opt-in.
+- `CONFIRMED_RUNTIME` — The pilot updated in place from code 11 to code 12.
+  With package networking denied, the final signed build ran continuously
+  from 13:50:34 to 15:50:34 UTC. All 121 one-minute observations retained
+  the same foreground process and the deny flag. No crash or ANR was recorded.
+  PSS ranged from 53,299 to 67,946 KiB, median 61,294 KiB. At 18:26:54
+  mosque time the screen showed six seconds to Isha. At 18:27:04 it showed
+  tomorrow’s Fajr at 06:52 with 12:24:56 remaining.
+- `CONFIRMED_RUNTIME` — The final 100 completed frames had a median intended
+  refresh interval of 1,000 ms and median completion latency of 22.4 ms.
+  Android gfxinfo classified 7,105 of 7,234 frames as janky. A stable
+  one-second clock cadence does not establish a smooth 60 Hz render budget.
+  Profile the actual TV before making a frame-time claim.
 
 `UNKNOWN` — Physical-TV readability, scanning distance and long-term thermal
 behavior remain hardware checks. No verified February schedule is bundled.
