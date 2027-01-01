@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -258,10 +259,14 @@ func TestPostgresUlyanovskAdminSearchResolveAndRollbackPreserveSignedPilot(t *te
 		!strings.Contains(ambiguousChoices.Body, `"allowed_actions":["request_binding"]`) {
 		t.Fatalf("persisted ambiguous schedule choices = %d %s", ambiguousChoices.StatusCode, ambiguousChoices.Body)
 	}
+	deviceRequestTime := time.Date(2026, 8, 30, 8, 0, 0, 123456789, time.UTC)
+	var deviceRequestCalls atomic.Int64
 	stagedDeviceSetup, err := NewDeviceSetupManager(DeviceSetupManagerConfig{
 		Registry: registryService, Repository: migrator,
 		SetupRevisionIDs: map[string]string{ulyanovskMosqueID: ambiguousRevision.ID},
-		Now:              func() time.Time { return time.Date(2026, 8, 30, 8, 0, 0, 0, time.UTC) },
+		Now: func() time.Time {
+			return deviceRequestTime.Add(time.Duration(deviceRequestCalls.Add(1)-1) * time.Minute)
+		},
 	})
 	if err != nil {
 		t.Fatalf("NewDeviceSetupManager(staged) error = %v", err)
@@ -302,18 +307,104 @@ func TestPostgresUlyanovskAdminSearchResolveAndRollbackPreserveSignedPilot(t *te
 		!strings.Contains(deviceBinding.Body, `"policy_id":"`+deviceSelected.PolicyID+`"`) {
 		t.Fatalf("device binding proposal = %d %s", deviceBinding.StatusCode, deviceBinding.Body)
 	}
+	var firstDeviceRequest struct {
+		SchemaVersion string                       `json:"schema_version"`
+		Request       DeviceRegistryBindingRequest `json:"request"`
+	}
+	decodeJSON(t, deviceBinding.Body, &firstDeviceRequest)
+	if firstDeviceRequest.Request.RequestedAt != deviceRequestTime.Truncate(time.Microsecond) {
+		t.Fatalf("first request timestamp = %v; want PostgreSQL microseconds %v",
+			firstDeviceRequest.Request.RequestedAt, deviceRequestTime.Truncate(time.Microsecond))
+	}
 	deviceBindingRetry := request(t, http.MethodPost, deviceBindingURL, deviceBindingBody, deviceToken, "")
 	if deviceBindingRetry.StatusCode != http.StatusCreated || deviceBindingRetry.Body != deviceBinding.Body {
 		t.Fatalf("idempotent device binding proposal = %d %s; want %d %s", deviceBindingRetry.StatusCode, deviceBindingRetry.Body, deviceBinding.StatusCode, deviceBinding.Body)
 	}
+	for _, changed := range []struct {
+		name, choiceID, date string
+	}{
+		{"choice", projectedDeviceChoices.Choices[0].ID, "2026-08-30"},
+		{"date", deviceSelected.ID, "2026-08-31"},
+	} {
+		body := []byte(`{"city_id":"` + ulyanovskCityID + `","choice_id":"` + changed.choiceID + `","date":"` + changed.date + `","interaction_id":"interaction-ulyanovsk-tv-0001"}`)
+		response := request(t, http.MethodPost, deviceBindingURL, body, deviceToken, "")
+		if response.StatusCode != http.StatusConflict || !strings.Contains(response.Body, `"code":"device_setup_conflict"`) {
+			t.Fatalf("changed %s under the same interaction = %d %s", changed.name, response.StatusCode, response.Body)
+		}
+	}
+	var persistedDeviceTime, auditedDeviceTime time.Time
+	if err := pool.QueryRow(ctx, `
+		SELECT proposal.requested_at, audit.occurred_at
+		FROM device_registry_binding_requests proposal
+		JOIN audit_events audit ON audit.entity_id = proposal.id
+		WHERE proposal.id = $1`, firstDeviceRequest.Request.ID).Scan(&persistedDeviceTime, &auditedDeviceTime); err != nil {
+		t.Fatalf("read persisted request/audit timestamps: %v", err)
+	}
+	if !persistedDeviceTime.Equal(firstDeviceRequest.Request.RequestedAt) || !auditedDeviceTime.Equal(persistedDeviceTime) {
+		t.Fatalf("timestamp differs between response, request and audit: %v, %v, %v",
+			firstDeviceRequest.Request.RequestedAt, persistedDeviceTime, auditedDeviceTime)
+	}
+
+	// Race first submissions through independent transactions with distinct clock
+	// readings. Every caller must observe the single transaction's accepted result.
+	const simultaneousRequests = 8
+	startDeviceRequests := make(chan struct{})
+	type deviceRequestOutcome struct {
+		request DeviceRegistryBindingRequest
+		err     error
+	}
+	deviceRequestResults := make(chan deviceRequestOutcome, simultaneousRequests)
+	for range simultaneousRequests {
+		go func() {
+			<-startDeviceRequests
+			created, err := stagedDeviceSetup.RequestScheduleChoice(ctx, devicePrincipal, DeviceScheduleChoiceCommand{
+				CityID: ulyanovskCityID, ChoiceID: deviceSelected.ID, Date: "2026-08-30",
+				InteractionID: "interaction-ulyanovsk-tv-concurrent",
+			})
+			deviceRequestResults <- deviceRequestOutcome{request: created, err: err}
+		}()
+	}
+	close(startDeviceRequests)
+	var concurrentDeviceRequest DeviceRegistryBindingRequest
+	var concurrentResponse []byte
+	for index := range simultaneousRequests {
+		outcome := <-deviceRequestResults
+		if outcome.err != nil {
+			t.Fatalf("concurrent request %d: %v", index, outcome.err)
+		}
+		encoded, err := json.Marshal(outcome.request)
+		if err != nil {
+			t.Fatalf("encode concurrent request %d: %v", index, err)
+		}
+		if index == 0 {
+			concurrentDeviceRequest = outcome.request
+			concurrentResponse = encoded
+		} else if !bytes.Equal(encoded, concurrentResponse) {
+			t.Fatalf("concurrent response differs: %s; want %s", encoded, concurrentResponse)
+		}
+	}
+	var concurrentRows, concurrentAuditRows int
+	if err := pool.QueryRow(ctx, `
+		SELECT proposal.requested_at,
+		       (SELECT count(*) FROM device_registry_binding_requests WHERE device_id = $1 AND interaction_id = $2),
+		       (SELECT count(*) FROM audit_events WHERE entity_id = proposal.id AND action = 'registry.binding_requested_from_tv')
+		FROM device_registry_binding_requests proposal
+		WHERE proposal.device_id = $1 AND proposal.interaction_id = $2`,
+		deviceID, "interaction-ulyanovsk-tv-concurrent").Scan(&persistedDeviceTime, &concurrentRows, &concurrentAuditRows); err != nil {
+		t.Fatalf("read concurrent request evidence: %v", err)
+	}
+	if concurrentRows != 1 || concurrentAuditRows != 1 || !persistedDeviceTime.Equal(concurrentDeviceRequest.RequestedAt) {
+		t.Fatalf("concurrent rows=%d audit=%d stored_at=%v response_at=%v",
+			concurrentRows, concurrentAuditRows, persistedDeviceTime, concurrentDeviceRequest.RequestedAt)
+	}
 	var deviceBindingRows, deviceAuditRows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM device_registry_binding_requests`).Scan(&deviceBindingRows); err != nil || deviceBindingRows != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM device_registry_binding_requests`).Scan(&deviceBindingRows); err != nil || deviceBindingRows != 2 {
 		t.Fatalf("device binding rows = %d, %v", deviceBindingRows, err)
 	}
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*) FROM audit_events
 		WHERE actor_type = 'device' AND actor_id = $1
-		  AND action = 'registry.binding_requested_from_tv'`, deviceID).Scan(&deviceAuditRows); err != nil || deviceAuditRows != 1 {
+		  AND action = 'registry.binding_requested_from_tv'`, deviceID).Scan(&deviceAuditRows); err != nil || deviceAuditRows != 2 {
 		t.Fatalf("device binding audit rows = %d, %v", deviceAuditRows, err)
 	}
 	assertRestoredAppendOnlyGuard(t, ctx, pool, `UPDATE device_registry_binding_requests SET status = status`)

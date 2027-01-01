@@ -19,9 +19,9 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Install local contract validators
-        run: sudo apt-get update && sudo apt-get install -y python3-yaml python3-jsonschema
-      - name: Check documentation and Go
-        run: make CONTRACT_PYTHON=/usr/bin/python3 docs-check format-check lint-go test-contracts test-go test-go-race security-go
+        run: sudo apt-get update && sudo apt-get install -y python3-yaml python3-jsonschema tzdata
+      - name: Check portable repository gates and Go
+        run: make CONTRACT_PYTHON=/usr/bin/python3 test-portable format-check lint-go test-go test-go-race security-go
       - name: Scan complete Git history for secrets
         run: make secret-scan
 

@@ -246,7 +246,14 @@ The presence of analytics/location libraries in a competitor APK is not a reason
 - non-genesis trust bundles require direct-predecessor validation. Key rebinding,
   revision gaps, live-key removal, revoked-key resurrection and cross-environment
   public-material reuse fail closed; Android also rechecks current revocation
-  state before selecting persisted production data at cold start.
+  state before selecting persisted production data at cold start;
+- Room v5 retains the authenticated document in bounded snapshot-owned chunks.
+  Cold selection repeats signature verification and compares all materialized
+  fields to it; production repository projections require injected trust and do the same. A locally recomputed row hash alone cannot authenticate old
+  data. Migration backfill requires the original signature, and loss of new
+  retention fails closed. This detects local corruption/application write errors;
+  it does not claim resistance to an attacker controlling application code or
+  replacing the process's trust anchors.
 
 The Go device registry also performs the full public-key signature/schema/domain
 verification at startup. A matching raw download SHA alone cannot make bytes

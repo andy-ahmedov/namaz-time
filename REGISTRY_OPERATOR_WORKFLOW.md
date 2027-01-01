@@ -122,8 +122,11 @@ each eligible admitted choice is executable through explicit local selection,
 including retained approval-bound choices alongside qualified public sources.
 This does not resolve ambiguity, change a remote device assignment or activate
 Room. With a staged revision, all
-eligible choices remain selectable but non-executable and the existing
-`request_binding` action leads only to `pending_review`. No top-N limit exists.
+eligible choices remain selectable but non-executable. The `request_binding`
+action is available only for eligible legacy approval-bound choices and leads
+only to `pending_review`. Qualified-only staged sets have no review action;
+in mixed sets it applies to legacy choices only. Public qualification and
+authenticated activation remain separate. No top-N limit exists.
 Any future transport bounding must use explicit pagination or equivalent
 lossless mechanics and must never claim an incomplete set is complete.
 
@@ -135,7 +138,7 @@ The request names the exact staged revision, city, policy, local date and
 operator reason.
 
 Before persistence, the service re-assesses that immutable revision and
-requires the named option to be selectable. PostgreSQL then serializes against
+requires the named option to be selectable and legacy approval-bound. PostgreSQL then serializes against
 registry activation, rechecks that the revision is still staged, and appends a
 `registry_binding_requests` row plus the existing 24-hour idempotency record.
 The retained selection SHA-256 binds revision content, city, policy, mosque,
@@ -143,7 +146,7 @@ date and tier; actor, reason, request ID and UTC time retain the audit context.
 Binding-request rows reject `UPDATE`, `DELETE` and `TRUNCATE`.
 
 Active, stale, unavailable, research-only, out-of-range, lower-precedence and
-schedule-missing choices fail closed with
+schedule-missing and qualified public choices fail closed with
 `registry_binding_not_selectable`. Requests never write
 `registry_active_revision`, publication records, snapshots or assignments.
 
@@ -167,8 +170,14 @@ adapters.
 T041 does not expose this admin workflow or its bearer to Android TV. A
 provisioned TV uses separate device-scoped read routes; the server derives its
 device/mosque identity and private configured setup revision. An explicit
-choice appends to `device_registry_binding_requests` with status
+legacy approval-bound staged choice appends to `device_registry_binding_requests` with status
 `pending_review` and origin `local_tv_operator` plus a device audit event.
+
+An identical retry while the choice remains requestable keeps the first
+persisted UTC timestamp and returns the same public response. Concurrent
+duplicates append one request and one audit event; a different choice or date
+under the same `interaction_id` conflicts. In a mixed set, Android permits this
+request only for its legacy choices, regardless of the set-wide action flag.
 
 This proposal is input to later operator review only. It is not an admin actor,
 does not create or activate a registry revision, and does not approve, publish,

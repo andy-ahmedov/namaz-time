@@ -597,7 +597,9 @@ private fun DeviceCityScheduleChoicesDocument.toChoiceSet(
         return null
     }
     val requestAllowed = REQUEST_SELECTION_ACTION in allowedActions
-    if ((revisionState == "staged" && choices.isNotEmpty()) != requestAllowed ||
+    // Pending review requests belong only to the retained legacy approval branch.
+    // Public qualification has a separate authenticated activation contract.
+    if ((revisionState == "staged" && choices.any { it.qualification == null }) != requestAllowed ||
         (status == "available") != choices.isNotEmpty() || selectionRequired != (choices.size > 1)
     ) {
         return null
@@ -730,7 +732,7 @@ private fun DeviceScheduleChoiceDocument.toChoice(
         tier = tier,
         selectable = selectable,
         executable = executable,
-        requestable = requestable && !executable,
+        requestable = requestable && !executable && proof == null,
         policyId = policyId,
         policyKind = policyKind,
         approvalId = approvalId,

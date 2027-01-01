@@ -3,11 +3,9 @@ package ru.namaztime.tv.data.local
 import androidx.room.withTransaction
 import ru.namaztime.tv.data.snapshot.SnapshotFormatValidation
 import ru.namaztime.tv.data.snapshot.SnapshotSelectionTrust
+import ru.namaztime.tv.domain.PrayerTimeEngine
 import java.time.Instant
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.json.Json
 
 sealed interface SnapshotSelectionResolution {
     data object Missing : SnapshotSelectionResolution
@@ -49,26 +47,27 @@ class SnapshotSelectionGuard(
     }
 
     private suspend fun isUsable(dao: SnapshotDao, snapshotId: String): Boolean {
-        val snapshot = dao.getSnapshot(snapshotId) ?: return false
+        val materialization = dao.getMaterialization(snapshotId) ?: return false
+        val snapshot = materialization.snapshot
         if (!validMetadata(snapshot)) return false
-        val from = runCatching { LocalDate.parse(snapshot.coverageFrom) }.getOrNull() ?: return false
-        val to = runCatching { LocalDate.parse(snapshot.coverageTo) }.getOrNull() ?: return false
-        if (to.isBefore(from)) return false
-        val days = dao.getPrayerDays(snapshotId)
-        val expectedCount = ChronoUnit.DAYS.between(from, to) + 1
-        if (days.size.toLong() != expectedCount) return false
-        val hasLocalPrayerPolicy = dao.countIqamahRules(snapshotId) != 0 ||
-            dao.countIqamahOverrides(snapshotId) != 0 || dao.countJumuahSessions(snapshotId) != 0
-        try {
-            persistedSourceQualification(snapshot, days, hasLocalPrayerPolicy)
+        return try {
+            if (materialization.isLegacyWithoutDocument()) {
+                // Only an original signature can authenticate a reconstruction.
+                // Unsupported historical encodings stay unavailable; never
+                // create a new binding by hashing existing database rows.
+                if (snapshot.dataClassification != "production") return false
+                val trust = productionTrust ?: return false
+                val candidate = materialization.legacyPayloadCandidate() ?: return false
+                val payload = trust.verifyRetained(candidate)
+                if (!materialization.matchesPayload(payload)) return false
+                if (PrayerTimeEngine().validate(payload.toTimeEngineInput()) != null) return false
+                dao.retainPayload(snapshotId, candidate)
+            } else {
+                materialization.checkedRetainedPayload(productionTrust)
+            }
+            true
         } catch (_: IllegalArgumentException) {
-            return false
-        }
-        return days.withIndex().all { (index, day) ->
-            day.localDate == from.plusDays(index.toLong()).toString() &&
-                listOf(day.fajr, day.sunrise, day.dhuhr, day.asr, day.maghrib, day.isha)
-                    .all(LOCAL_TIME_PATTERN::matches) &&
-                validFlags(day.flagsJson)
+            false
         }
     }
 
@@ -112,14 +111,7 @@ class SnapshotSelectionGuard(
             productionTrustValid
     }
 
-    private fun validFlags(value: String): Boolean = runCatching {
-        val flags = Json.decodeFromString<List<String>>(value)
-        flags.distinct().size == flags.size &&
-            flags.all { SnapshotFormatValidation.codePointLength(it) <= 128 }
-    }.getOrDefault(false)
-
     private companion object {
-        val LOCAL_TIME_PATTERN = Regex("^(?:[01]\\d|2[0-3]):[0-5]\\d$")
         val PROVIDER_KINDS = setOf(
             "official_api",
             "official_file",

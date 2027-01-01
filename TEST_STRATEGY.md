@@ -40,6 +40,47 @@ and skips; do not repeat unchanged successful broad gates without a reason.
 
 ## Domain unit tests
 
+### Device setup retries and qualified action admission (A06/A07)
+
+Unit tests advance the device request clock between identical submissions and
+reject altered stable content. Repository-result validation accepts retained
+UTC timestamps and PostgreSQL precision while rejecting missing timestamps or
+changed device/mosque/interaction/date/digest/status/origin. The real disposable
+PostgreSQL gate compares initial and repeated public JSON byte-for-byte, binds
+request/audit/response to the persisted microsecond timestamp, and races eight
+submissions into exactly one request and one audit event. Changed choice/date
+under the same interaction must return the specific conflict response.
+
+HTTP tests exercise staged/active revisions with legacy-only, mixed and
+qualified-only source sets through device choices, admin choices and admin
+policy options. All choices remain discoverable. Review actions and direct
+POST admission apply only to staged legacy approval choices; unsupported POSTs
+must reach neither request repository. Android client tests preserve v1/v2
+legacy strictness, admit staged public discovery without a review action and
+derive per-choice requestability in mixed sets. ViewModel coverage rejects a
+forged qualified callback without POST or activation while legacy requests work.
+Run `make test`, `make lint`, `make test-go-race` and `make test-postgres` including
+the existing backup/restore drill. No signing-key or Room migration is involved.
+
+### Verified registry reads (A09)
+
+Exercise same-key concurrent cold requests, the global per-store cold-load
+limit, hot hits during unrelated loading, owner/waiter cancellation, retry after
+failure, ID/hash/metadata mismatch, two-entry LRU eviction and response-slice
+ownership under `-race`. Preserve complete dataset validation and assessment
+semantics across city positions, repeated/invalid timezones and qualified data.
+The real disposable PostgreSQL gate must trace metadata-only warm reads,
+activation/rollback from a separate store, named assessment without loading an
+unrelated active dataset, cold tamper rejection and fresh admission after cache
+warming. Explicitly distinguish retained original verified contents from
+continuous detection of privileged child-table drift.
+
+Full-catalog synthetic benchmarks report cold construction and warm concurrent
+assessment separately, with allocations and catalog size. They do not establish
+production HTTP latency, hardware performance or a heap bound. Run focused Go
+checks, `make test`, `make lint`, `make test-go-race` and `make test-postgres`
+(including restore); no Android runtime or migration change is involved.
+
 ### Time and next-event
 
 - before Fajr, exact event boundary and after Isha;
@@ -50,6 +91,25 @@ and skips; do not repeat unchanged successful broad gates without a reason.
 - DST zones even if pilot is non-DST;
 - sunrise excluded/included according to configured countdown policy;
 - `HH:MM` ordering and next-day semantics.
+
+A04 preparation coverage compares indexed resolution with the direct engine
+across annual/leap-year inputs, event boundaries, all countdown policy flags,
+Friday sessions and timezone transitions. Full preparation must preserve
+future-day failures, duplicate/gap/order checks, rule ambiguity, override
+precedence and policy-sensitive DST rejection. Mutating caller-owned input
+lists or exposed resolution collections must not alter a prepared result.
+Counting-list checks bound input-row traversal linearly and establish that
+clock ticks do not revisit annual rows; timing measurements are informational,
+not flaky CI thresholds or low-end TV acceptance.
+
+Presentation tests cover real background projection/preparation, same-day
+reuse, mosque-local midnight, full-content changes with unchanged snapshot ID,
+iqamah/countdown policy changes, preference knowledge and obsolete completion
+races. Loading must leave D-pad Settings usable. Existing layout/image/recovery
+tests inject an immediate real preparer to keep unrelated assertions
+deterministic; dedicated A04 tests exercise dispatcher and pending states.
+Physical first-frame, policy-change and rollover latency remains UNKNOWN until
+recorded on the target TV.
 
 ### Iqamah resolution
 
@@ -123,6 +183,62 @@ No live external site is required for normal CI. A separate scheduled canary may
 
 ## Android integration tests
 
+### R8 candidates (A08)
+
+Release/pilot optimization is explicitly controlled by
+`-PnamaztimeR8=true|false`, with a strict boolean and default false pending
+signed-artifact acceptance. Both code and resource shrinking use the existing
+optimized Android defaults and resolved library consumer rules. Do not add
+blanket application/library keep rules merely to make a build pass. See the
+[Android optimization guidance](https://developer.android.com/topic/performance/app-optimization/enable-app-optimization).
+
+The separate `r8Check` variant defaults to optimization enabled, has application
+ID `ru.namaztime.tv.r8check`, `android:testOnly=true`, debug signing and a
+nondebuggable runtime. It shares the pilot-local assets/factory and main code;
+its explicit acceptance Activity exists only in this test variant. It cannot
+replace `ru.namaztime.tv` or satisfy the signed-pilot artifact gate. Its extra
+entry point retains code needed by the probes: it is not the exact signed pilot
+or the remote release's no-local-bootstrap branch.
+
+Build matching baseline/optimized unsigned release and test-only candidates:
+
+```bash
+make test-android-r8 R8_EVIDENCE_OUTPUT=/tmp/namaztime-r8-new-run
+```
+
+The output must be a new absolute directory outside Git. The gate runs strict
+dependency verification, assembly and full lint for both modes, verifies build
+identity, archives R8 mapping/configuration/usage/resource/native analysis
+outputs, and writes `artifact-report.json`. It measures APK/DEX/resource/asset
+byte counts and hashes and validates runtime asset equality. Only the two exact
+generated `assets/dexopt/baseline.prof`/`.profm` entries may differ. Every pilot
+asset must match its repository bytes in both test APKs; release cannot contain
+pilot assets, and neither may contain an operational `public-setup` bundle.
+The report does not execute DEX, verify APK signatures or establish performance.
+Keep the exact APK and matching mapping for every result; do not infer runtime
+correctness from successful compilation or a smaller file.
+
+The explicitly launched acceptance Activity runs real authenticated snapshot
+decoding and tamper rejection, fresh v5 Room import/reopen/full projection and
+corruption recovery, default WorkManager construction using the persisted class
+name, packaged-resource decoding and QR generation. Each check has a timeout;
+the report is bounded and echoes the host's unique run ID and optimization
+flag. WorkManager's expected `sync_runner_unavailable` failure establishes
+construction, not production network scheduling. Fresh v5 persistence does not
+test v4→v5 migration. Exercise normal MainActivity display, D-pad navigation and
+preferences across restart/upgrade separately; probe activity results alone do
+not establish these behaviors.
+
+`make test-android-r8-tools` runs offline synthetic artifact-report tests and is
+part of `test-portable`. `test-android-all` also compiles/lints the optimized
+test variant and checks its identity; it does not install or run that APK.
+The actual signed pilot still requires the existing clean-tree, external key,
+pinned certificate/assets and controlled acceptance gates. Keep low-end
+physical measurements under A10 separate. Reverting build options does not
+change schema v5 or permit an older incompatible APK/database downgrade.
+
+### Existing integration coverage
+
 - explicit synthetic tests import their fixture directly from `examples/`;
 - pilot-local first install authenticates and imports the approved 365-day
   Ulyanovsk snapshot, while release packages no local schedule/trust assets;
@@ -145,6 +261,133 @@ in an isolated debug process. It checks offline staged recovery and committed
 DataStore preferences using production repositories. See the bounded
 [API 36 evidence](docs/evidence/2026-09-19-process-recovery.md). This is not
 physical power-loss, ordinary-display process death or mid-download evidence.
+
+### Persisted snapshot integrity (A02)
+
+Room v5 acceptance covers exact retained production bytes, full materialization
+comparison (including optional prayer fields, flags, policy, provenance,
+campaigns and theme assets), and authenticated predecessor recovery. A valid
+`HH:mm` change must fail just as an invalid time does. Exercise deleted,
+truncated, reordered and altered chunks/manifests, payload/hash changes with an
+unchanged signature, current trust revocation and absent production trust.
+Explicit synthetic fixture consistency must never become production trust.
+
+Read local aggregates in a single Room transaction. Test collection before
+legacy backfill, successful atomic import transitions and live corruption.
+Idempotent import may backfill only matching legacy rows; it must reject a
+corrupt active materialization. Authenticated same-hash orphan reimport is the
+recovery route after selection rejection. Failed import and failed migration
+must leave prior pointers/rows/retention intact.
+
+Run the schema v1/v2/v3→v5 preservation suite plus real signed pilot v4→v5
+migration, valid-shaped pre-migration corruption and interrupted migration
+retry. Retain historical exported schema files unchanged; add v5. The pilot's
+packaged JSON/hash/signature/trust bytes stay unchanged. Arbitrary old signed
+array ordering cannot always be reconstructed; verify bounded rejection and
+reimport of original authenticated bytes. No destructive Room fallback or
+automatic downgrade is supported. JVM/Robolectric checks establish local
+behavior, not physical power-loss or final-device memory/performance acceptance.
+
+### Operator preference read recovery (A01)
+
+The following are required acceptance cases for the
+[ADR 0013 read-state contract](docs/adr/0013-device-local-display-overrides-stay-separate-from-signed-snapshots.md).
+They define verification obligations, not a claim that each case has already
+passed on hardware.
+
+- Repository reads preserve the raw Flow API: `IOException` propagates without
+  emitting empty preferences or writing a reset. A successful read of empty
+  storage remains distinct and may produce the documented defaults.
+- `Loading` and an initial `ReadError(null)` render only verified signed adhan,
+  mosque-local clock and adhan-only countdown from the first frame. Neither
+  state exposes iqamah, Jumu'ah, QR or donation content. Missing/invalid schedule
+  handling still fails closed independently of preference availability.
+- After `Ready`, a read failure keeps the exact last-good preference value and
+  shows a preference-read warning separate from source/provenance warnings.
+  Date rollover, including Friday, and clock ticks must update the retained
+  configuration's projection rather than freeze the previous date/countdown.
+- Virtual-time tests cover retry delays of 1, 2 and 4 seconds, exhaustion,
+  manual retry and budget reset after success. Repeated manual requests during
+  collection/backoff must not create another collector; cancellation ends the
+  reader and does not become a recoverable IO error.
+- Activity recreation retains the ViewModel's known preferences and one read
+  pipeline. A fresh ViewModel after process death starts without an in-memory
+  last-good value and requires a successful DataStore read.
+- D-pad/select/back can open and leave the read-only Settings recovery panel
+  during loading or error; retry remains usable when appropriate. Readiness
+  gates all new preference edits, image imports and setup mutations. Deliver
+  picker, permission and editor callbacks after a transition out of `Ready`
+  and verify that they cannot start a mutation or reset preferences.
+- Successful recovery clears the local read warning and applies the newly read
+  configuration. Room contents, signed snapshot identity, source/provenance,
+  stored preferences and schemas remain unchanged by error handling itself.
+- Both layouts in Russian and English retain visible warnings, source status,
+  clock, schedule and QR content at 720p/1080p/4K test profiles. Check the full
+  measured countdown text rectangle inside its card; clipped semantic bounds
+  alone cannot establish that all digits are visible.
+
+Record focused repository/ViewModel/Compose results and the required full
+repository gates for the final change. Any emulator or physical-device exercise
+must state its actual scope; low-end frame time, memory and long-run recovery
+remain separate measurements rather than consequences of geometry tests.
+
+### Standard secondary countdown (A11)
+
+Native Compose tests require complete secondary countdown text and measured
+containment within the bottom strip at 720p/1080p/4K. Cover Russian/English,
+long event labels, QR present/absent, source warnings and the real
+`SNAPSHOT_PREVIOUS_RESTORED` support-code branch, Friday sessions,
+three-digit hours and the unavailable placeholder. Constrained labels must
+ellipsize without overlapping the numeric value. The A01 app-shell recovery
+matrix additionally checks exact `00:40:00` text without visual overflow while
+the preference warning is present. Keep primary countdown and D-pad checks.
+Local native rendering does not replace physical-TV acceptance.
+
+### Local image decoding and sharing (A03)
+
+A ready cache hit must return before an unrelated cancelled native decode
+finishes; use controlled decoder completion rather than a wall-clock threshold.
+Version rejection and cache-miss serialization still apply to the fast path.
+
+Use synthetic imported images and packaged application resources to verify the
+image loader independently from image-import validation. Required cases:
+
+- Native bitmap decoding reports dimensions and `allocationByteCount` for a
+  3840×2160 custom image requested as a small thumbnail and as full-screen
+  content. Compare actual outputs; file size and requested view size alone do
+  not establish decoded allocation. Verify crop coverage for portrait targets,
+  intrinsic-size limits and disabled drawable-density scaling.
+- Decoding occurs off the main thread. Loader construction and packaged-resource
+  requests do not resolve `Context.filesDir`; the first custom request resolves
+  it off the main thread and reuses the asset store. Equal concurrent requests
+  share one decode, different target sizes remain distinct, and serialized
+  native work does not multiply under concurrent consumers.
+- The strong LRU evicts by bitmap allocation bytes, never recycles published
+  images, and does not retain an oversized image strongly. Weak reuse works
+  while another consumer owns the bitmap and weak entry count is bounded.
+- A newer imported slot generation invalidates every previous target, produces
+  new pixels, and prevents an older in-flight decode from publishing or caching.
+  Import completion advances generation even if a later preference-write guard
+  prevents activating that import. Slot replacement does not invalidate the
+  other custom slot or packaged resources.
+- Cancellation while waiting for or completing a native decode cannot publish
+  stale pixels or populate cache. Missing, inaccessible and corrupt content
+  return a recoverable absence and can be read again after replacement.
+- Compose requests use measured physical pixels at the 720p/1080p/4K profiles;
+  unresolved/zero bounds do not start a decode. Unselected custom slots do not
+  load. Valid custom content avoids a speculative packaged decode; failed custom
+  content uses the packaged fallback at the same target size. Loading retains a
+  stable dark placeholder without blocking D-pad interaction.
+- D-pad Settings/Back and both image filmstrips remain usable. Replacing a
+  custom version cancels the previous consumer and keeps the newest pixels.
+  Valid donation display omits the hidden schedule backdrop, while settings,
+  invalid/missing schedule diagnostics and normal display retain their backdrop.
+
+Record focused decoder/Compose results, full repository gates and any reviewed
+native-rendered captures. An 8 MiB strong cache is not an application heap or GPU
+budget. Measure peak memory, GC activity, frame timing and sustained rapid
+navigation separately on the selected weak physical TV; local allocation and
+geometry tests cannot establish those runtime results.
 
 ## Compose/UI tests
 
@@ -192,6 +435,23 @@ forbade storage/media permissions because OpenDocument was the only route.
 T043/ADR 0018 supersedes that boundary for TVs without either system picker:
 source/merged-manifest tests allow only legacy read capped at API 32 and
 `READ_MEDIA_IMAGES` on API 33+, while still forbidding write/all-files access.
+
+A05 exercises real ActivityResultRegistry save/restore and queued raw results in
+local Robolectric Compose restoration tests. Cover background/donation crossed
+with document picker, Photo Picker and media permission; verify no relaunch and
+exactly one correctly targeted import/write. Deliver a result before launcher
+registration while preferences are `Loading`, then resolve to `Ready` or
+`ReadError`. Cancellation, denial, duplicate delivery and an old request code
+after a newer same-contract selection must not retarget or repeat work. A second
+recreation after delivery discards the memory-only result and allows a new explicit
+selection. A read-error cancellation retains its registration until the late
+result is drained; saved registry inspection then finds no selected URI. Saver
+tests reject malformed identity/slot/route/cancellation state and exclude delivered
+results. Move the UI lifecycle below `STARTED`, emit a read error followed by
+recovery, then deliver the outstanding result: the cancelled selection must not
+revive when lifecycle-aware UI collection resumes. Retain A01 late-callback guards, importer validation and A03 generation
+invalidation coverage. These local restoration tests do not establish OEM picker
+or physical-device/process-kill behavior; those remain device acceptance checks.
 
 T024 adds a controlled 960×540 reference-proportion contract: the centered
 composition must occupy 70–76 percent of the full viewport, left and right
@@ -418,7 +678,8 @@ Required before pilot:
 
 - power cut/replug;
 - boot and app relaunch;
-- Wi-Fi off for seven-day soak or accelerated clock-safe test;
+- Wi-Fi off for seven-day soak; accelerated clock-safe tests separately cover
+  calendar transitions and do not establish sustained performance;
 - router restart and captive/no-internet network;
 - remote-only setup;
 - real hall readability at multiple distances;
@@ -428,6 +689,60 @@ Required before pilot:
 - wrong system timezone/clock;
 - OEM process killing;
 - managed kiosk if promised.
+
+### Low-end performance acceptance (A10)
+
+`PROPOSAL`: select the weakest supported physical TV/box; target a device with
+at most 2 GiB RAM and Android API 28 or later for this measurement profile.
+This is a test-selection target, not a new minimum system requirement. Record
+the actual model, SoC, total RAM, ABI, OS/firmware, free storage, real window
+pixels, density/refresh rate, power conditions and ambient/thermal state.
+Exercise 720p/1080p and native 4K where supported; record unsupported modes.
+An emulator or density override cannot establish a physical profile.
+The model and all results currently remain `UNKNOWN`.
+
+Record APK SHA-256, commit/dirty state, variant/version, signing certificate
+identity, Room version, snapshot ID/content hash, coverage, mosque timezone,
+preferences and image hashes/dimensions. Measure the intended signed-pilot
+artifact separately from debug or R8 experiments. Use a currently applicable,
+authenticated annual schedule for the ordinary path. Separately use explicitly
+synthetic lab fixtures for 366 days, extra rules and the 5 MiB document bound;
+keep test trust isolated and never publish them as official data. Exercise
+packaged images and an accepted custom 3840×2160 image.
+
+| Scenario | Repetitions and evidence |
+|---|---|
+| Process-cold start with retained Room/DataStore | 10 launches; preserve app data and state the process/OS-cache condition. Record first frame and first usable schedule separately. |
+| Warm return to the existing process | 20 returns; confirm process identity. Record focus and input response. |
+| First import and Room v4→v5 upgrade | Separate prepared test installations with preserved originals; record import/migration time, peak memory and authenticated schedule recovery. Do not mix these with ordinary startup. |
+| Settings/gallery/display/donation transitions | 100 identical navigation cycles; include QR, image replacement/cancel and iqamah changes. Capture input-to-visible response, frame timing and memory after warm-up and each 20-cycle block. |
+| Sustained offline display | Seven elapsed days, including midnight and Friday; daily memory/thermal samples and repeated identical navigation bursts. Record network isolation and any restart. |
+
+First usable schedule means the verified current mosque-local date and prayer
+rows, working clock/countdown, resolved preference state and usable D-pad
+navigation. Record image readiness separately. A loading/recovery placeholder
+does not satisfy this endpoint; measure expected recovery cases separately.
+Preserve the video/trace marker definition and timing method. System first-frame
+time alone is insufficient; without explicit fully-drawn instrumentation do not
+call an externally observed ready-screen time Android TTFD.
+
+Retain individual samples, median/max startup and response times, frame-time
+distribution/dropped-frame counts, Java/native/graphics/PSS where available,
+GC observations and thermal state. Record tool/version, unsupported counters,
+sampling intervals and tracing overhead; unavailable metrics remain `UNKNOWN`.
+Compare the same workloads and firmware with a compatible baseline. Historical
+pre-v5 APKs require separate preserved test databases, not an in-place downgrade.
+
+Before measurement, record numeric startup/input/frame and memory budgets for
+the selected device in its evidence report; unset budgets cannot produce a
+performance PASS. Require zero incorrect schedule transitions, ANR/OOM,
+unexplained restarts or lost D-pad/focus recovery. Repeated identical workloads
+must reach a stable post-warm-up memory range and remain within the recorded
+budgets during the soak. Investigate persistent growth, thermal degradation and
+regressions; averaging must not hide failures. Raw traces/videos stay outside
+Git; retain a sanitized report with conditions, samples, hashes and artifact
+locations. Use `CONFIRMED_RUNTIME` only for the scenarios actually reproduced
+on the recorded device. The protocol alone does not complete A10.
 
 ## Runtime research of IslamApp
 
@@ -458,6 +773,26 @@ The competitor runtime plan is separate and non-invasive: [BLACK_BOX_VALIDATION_
 
 ## CI gates
 
+`make test-portable` is shared by local `make test` and the CI `docs-and-go`
+job. It runs `docs-check`, the complete `test-skills`, `test-contracts`, both
+`test-research` discovery roots and `test-android-build-identity` (synthetic
+`aapt` output, including rejection cases; no SDK/APK required). Prerequisites
+are Git, Bash, Make, Python 3.10+ with SQLite, system IANA tzdata,
+PyYAML/jsonschema for contracts and the Go toolchain from `go.mod`.
+CI installs the validators and tzdata through apt and
+passes `CONTRACT_PYTHON=/usr/bin/python3`. Research's DUM RT test invokes the
+public Go parser on a generated synthetic CSV. Go dependencies/toolchains may
+need their ordinary initial download; fixtures never require live authority
+sites, a competitor APK/database, private datasets, signing keys or a device.
+Python discovery is verbose so unavailable optional tools have visible reasons.
+Missing required fixtures/dependencies and test failures fail the gate.
+
+`make test` additionally runs all Go and Android debug unit tests. CI runs the
+Go/race/security checks, Android `test-android-all` and isolated PostgreSQL gates
+in their existing jobs. This shares the portable checks without making hardware
+acceptance or a signed-pilot build part of unattended CI. A local pass does not
+establish a remote workflow result.
+
 Instruction/skill-only changes use `make docs-check` and `make test-skills`;
 application builds are required only when their inputs/behavior are affected.
 The docs gate checks literal bundled entrypoint resources and documented
@@ -484,6 +819,7 @@ As code appears, split into:
 ```text
 make test-go
 make test-go-race
+make test-portable             # docs, skills, contracts, research, identity validator
 make test-contracts
 make test-android-unit
 make test-android-all          # strict dependency verification + release gates

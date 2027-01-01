@@ -53,9 +53,9 @@ class SnapshotDaoTest {
     }
 
     @Test
-    fun currentDatabaseOpensAtVersionFourAndProtectsActiveSnapshot() = runTest {
+    fun currentDatabaseOpensAtVersionFiveAndProtectsActiveSnapshot() = runTest {
         val sqlite = database.openHelper.writableDatabase
-        assertEquals(4, sqlite.version)
+        assertEquals(5, sqlite.version)
         val tableNames = buildSet {
             sqlite.query(
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
@@ -75,6 +75,8 @@ class SnapshotDaoTest {
                 "campaigns",
                 "themes",
                 "snapshot_selection",
+                "snapshot_document_chunks",
+                "snapshot_document_manifests",
             ),
             tableNames,
         )

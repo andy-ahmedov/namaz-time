@@ -15,6 +15,8 @@ type Registry struct {
 	qualifications      []domain.SourceQualification
 	cities              []domain.City
 	regions             []domain.Region
+	cityIndex           map[string]int
+	regionIndex         map[string]int
 	scopes              []domain.GeographicScope
 	authorities         []domain.PrayerAuthority
 	sources             []domain.PrayerSource
@@ -77,10 +79,22 @@ func New(dataset Dataset) (Registry, error) {
 	if err := validateDataset(dataset); err != nil {
 		return Registry{}, fmt.Errorf("%w: %v", ErrInvalidRegistry, err)
 	}
+	// Indices reference the owned, validated slices and are never mutated after
+	// construction. Store positions rather than duplicating full city records.
+	cityIndex := make(map[string]int, len(dataset.Cities))
+	for index, city := range dataset.Cities {
+		cityIndex[city.ID] = index
+	}
+	regionIndex := make(map[string]int, len(dataset.Regions))
+	for index, region := range dataset.Regions {
+		regionIndex[region.ID] = index
+	}
 	return Registry{
 		qualifications:      dataset.Qualifications,
 		cities:              dataset.Cities,
 		regions:             dataset.Regions,
+		cityIndex:           cityIndex,
+		regionIndex:         regionIndex,
 		scopes:              dataset.Scopes,
 		authorities:         dataset.Authorities,
 		sources:             dataset.Sources,
@@ -166,6 +180,20 @@ func validateDataset(dataset Dataset) error {
 	if err := validateQualifiedDataset(dataset, sources, scopes, authorities, timetables); err != nil {
 		return err
 	}
+	// The cache belongs to this validation only. Its size is bounded by the
+	// distinct timezone strings in this dataset, with no process-wide growth or
+	// cross-revision state. Failed validation still stops at the original row.
+	validTimezones := make(map[string]struct{})
+	validTimezone := func(zone string) bool {
+		if _, valid := validTimezones[zone]; valid {
+			return true
+		}
+		if _, err := time.LoadLocation(zone); err != nil {
+			return false
+		}
+		validTimezones[zone] = struct{}{}
+		return true
+	}
 
 	for _, city := range dataset.Cities {
 		region, ok := regions[city.RegionID]
@@ -175,7 +203,7 @@ func validateDataset(dataset Dataset) error {
 		if city.Latitude < -90 || city.Latitude > 90 || city.Longitude < -180 || city.Longitude > 180 {
 			return fmt.Errorf("city %q has invalid coordinates", city.ID)
 		}
-		if _, err := time.LoadLocation(city.Timezone); err != nil {
+		if !validTimezone(city.Timezone) {
 			return fmt.Errorf("city %q has invalid IANA timezone %q", city.ID, city.Timezone)
 		}
 		if city.GeographicSource == "" {
@@ -257,7 +285,7 @@ func validateDataset(dataset Dataset) error {
 		if _, ok := scopes[timetable.GeographicScopeID]; !ok || !validDateRange(timetable.Effective) || timetable.PublishedSnapshotID == "" {
 			return fmt.Errorf("timetable %q has invalid scope, range, or publication", timetable.ID)
 		}
-		if _, err := time.LoadLocation(timetable.Timezone); err != nil {
+		if !validTimezone(timetable.Timezone) {
 			return fmt.Errorf("timetable %q has invalid IANA timezone %q", timetable.ID, timetable.Timezone)
 		}
 		for _, overrideID := range timetable.SourceOverrideIDs {

@@ -9,6 +9,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.Collections
 
 data class CountdownPolicy(
     val includeSunrise: Boolean = false,
@@ -109,23 +110,111 @@ sealed interface PrayerTimeResolution {
     ) : PrayerTimeResolution
 }
 
+sealed interface PrayerSchedulePreparation {
+    data class Ready(val schedule: PreparedPrayerSchedule) : PrayerSchedulePreparation
+
+    data class Invalid(
+        val supportCode: String,
+        val localDate: LocalDate? = null,
+    ) : PrayerSchedulePreparation
+}
+
+/** A validated, immutable schedule using the preparing engine's countdown policy. */
+class PreparedPrayerSchedule internal constructor(
+    internal val zone: ZoneId,
+    days: Map<LocalDate, PreparedPrayerDay>,
+) {
+    private val daysByDate = Collections.unmodifiableMap(LinkedHashMap(days))
+
+    internal fun day(date: LocalDate): PreparedPrayerDay? = daysByDate[date]
+}
+
+internal class PreparedPrayerDay(
+    prayers: Map<String, ResolvedPrayer>,
+    jumuahSessions: List<ResolvedJumuahSession>,
+    events: List<PrayerEvent>,
+    anchors: List<PrayerAnchor>,
+) {
+    val prayers: Map<String, ResolvedPrayer> = Collections.unmodifiableMap(LinkedHashMap(prayers))
+    val jumuahSessions: List<ResolvedJumuahSession> = Collections.unmodifiableList(ArrayList(jumuahSessions))
+    val events: List<PrayerEvent> = Collections.unmodifiableList(ArrayList(events))
+    val anchors: List<PrayerAnchor> = Collections.unmodifiableList(ArrayList(anchors))
+}
+
+internal data class PrayerAnchor(
+    val time: LocalTime,
+    val tieBreakPriority: Int,
+    val prayer: String,
+)
+
 class PrayerTimeEngine(
     private val countdownPolicy: CountdownPolicy = CountdownPolicy(),
 ) {
-    fun validate(schedule: PrayerScheduleInput): String? = try {
+    fun validate(schedule: PrayerScheduleInput): String? = when (val result = prepare(schedule)) {
+        is PrayerSchedulePreparation.Ready -> null
+        is PrayerSchedulePreparation.Invalid -> result.supportCode
+    }
+
+    fun prepare(schedule: PrayerScheduleInput): PrayerSchedulePreparation = try {
         validateStructure(schedule)
         val zone = parseNamedZone(schedule.timezoneId)
-        schedule.days.forEach { day ->
-            val date = parseDate(day.localDate)
-            resolveOrThrow(schedule, date.atTime(12, 0).atZone(zone).toInstant())
+        val daysByDate = schedule.days.associateBy { it.localDate }
+        val policies = PreparationPolicies(schedule)
+        val preparedDays = linkedMapOf<LocalDate, PreparedPrayerDay>()
+        schedule.days.forEach { inputDay ->
+            // Keep validation's local-noon semantics even for a timezone that skips a whole date.
+            val date = parseDate(inputDay.localDate).atTime(12, 0).atZone(zone).toLocalDate()
+            val day = daysByDate[date.toString()] ?: fail("SCHEDULE_DATE_OUTSIDE_COVERAGE", date)
+            val prayers = resolvePrayers(day, date) { prayer, adhan ->
+                policies.resolveIqamah(date, prayer, adhan)
+            }
+            val jumuah = policies.resolveJumuah(date)
+            val events = buildEvents(date, prayers, jumuah, zone).toMutableList()
+            daysByDate[date.plusDays(1).toString()]?.let { tomorrow ->
+                events += event(
+                    kind = PrayerEventKind.ADHAN,
+                    date = date.plusDays(1),
+                    time = parseTime(tomorrow.fajr),
+                    zone = zone,
+                    prayer = "fajr",
+                    label = "fajr",
+                )
+            }
+            preparedDays[date] = PreparedPrayerDay(
+                prayers,
+                jumuah,
+                events.sortedWith(eventComparator),
+                prayerAnchors(prayers, jumuah),
+            )
         }
-        null
+        PrayerSchedulePreparation.Ready(PreparedPrayerSchedule(zone, preparedDays))
     } catch (failure: ResolutionFailure) {
-        failure.code
+        PrayerSchedulePreparation.Invalid(failure.code, failure.localDate)
     } catch (_: DateTimeException) {
-        "SCHEDULE_INVALID_LOCAL_VALUE"
+        PrayerSchedulePreparation.Invalid("SCHEDULE_INVALID_LOCAL_VALUE")
     } catch (_: IllegalArgumentException) {
-        "SCHEDULE_INVALID_LOCAL_VALUE"
+        PrayerSchedulePreparation.Invalid("SCHEDULE_INVALID_LOCAL_VALUE")
+    }
+
+    fun resolve(schedule: PreparedPrayerSchedule, now: Instant): PrayerTimeResolution {
+        val zonedNow = try {
+            now.atZone(schedule.zone)
+        } catch (_: DateTimeException) {
+            return PrayerTimeResolution.Unavailable("SCHEDULE_INVALID_LOCAL_VALUE")
+        }
+        val date = zonedNow.toLocalDate()
+        val day = schedule.day(date)
+            ?: return PrayerTimeResolution.Unavailable("SCHEDULE_DATE_OUTSIDE_COVERAGE", date)
+        val next = day.events.firstOrNull { !it.instant.isBefore(now) }
+        return PrayerTimeResolution.Available(
+            localDate = date,
+            localTime = zonedNow.toLocalTime().withNano(0),
+            prayers = day.prayers,
+            jumuahSessions = day.jumuahSessions,
+            currentPrayer = currentPrayer(zonedNow.toLocalTime(), day.anchors),
+            nextEvent = next,
+            countdownSeconds = next?.let { secondsUntil(now, it.instant) },
+        )
     }
 
     fun resolve(schedule: PrayerScheduleInput, now: Instant): PrayerTimeResolution = try {
@@ -147,7 +236,9 @@ class PrayerTimeEngine(
         val localDate = zonedNow.toLocalDate()
         val day = schedule.days.singleOrNull { it.localDate == localDate.toString() }
             ?: fail("SCHEDULE_DATE_OUTSIDE_COVERAGE", localDate)
-        val prayers = resolvePrayers(schedule, day, localDate)
+        val prayers = resolvePrayers(day, localDate) { prayer, adhan ->
+            resolveIqamah(schedule, localDate, prayer, adhan)
+        }
         val jumuah = resolveJumuah(schedule.jumuahSessions, localDate)
         val events = buildEvents(localDate, prayers, jumuah, zone).toMutableList()
 
@@ -166,7 +257,7 @@ class PrayerTimeEngine(
         val next = events
             .asSequence()
             .filter { !it.instant.isBefore(now) }
-            .sortedWith(compareBy<PrayerEvent>({ it.instant }, { eventRank(it.kind) }, { it.label }))
+            .sortedWith(eventComparator)
             .firstOrNull()
         val countdownSeconds = next?.let { secondsUntil(now, it.instant) }
         return PrayerTimeResolution.Available(
@@ -184,35 +275,22 @@ class PrayerTimeEngine(
         localTime: LocalTime,
         prayers: Map<String, ResolvedPrayer>,
         jumuahSessions: List<ResolvedJumuahSession>,
-    ): String {
-        data class PrayerAnchor(
-            val time: LocalTime,
-            val tieBreakPriority: Int,
-            val prayer: String,
-        )
+    ): String = currentPrayer(localTime, prayerAnchors(prayers, jumuahSessions))
 
-        val anchors = buildList {
-            prayers.values
-                .filterNot { prayer -> prayer.id == "sunrise" }
-                .forEach { prayer ->
-                    add(
-                        PrayerAnchor(
-                            time = prayer.adhan,
-                            tieBreakPriority = 0,
-                            prayer = prayer.id,
-                        ),
-                    )
-                }
-            jumuahSessions.forEach { session ->
-                add(PrayerAnchor(session.salahTime, tieBreakPriority = 1, prayer = "jumuah"))
-            }
+    private fun currentPrayer(localTime: LocalTime, anchors: List<PrayerAnchor>): String =
+        anchors.lastOrNull { !it.time.isAfter(localTime) }?.prayer ?: "isha"
+
+    private fun prayerAnchors(
+        prayers: Map<String, ResolvedPrayer>,
+        jumuahSessions: List<ResolvedJumuahSession>,
+    ): List<PrayerAnchor> = buildList {
+        prayers.values.filterNot { it.id == "sunrise" }.forEach { prayer ->
+            add(PrayerAnchor(prayer.adhan, tieBreakPriority = 0, prayer = prayer.id))
         }
-        return anchors
-            .filter { anchor -> !anchor.time.isAfter(localTime) }
-            .maxWithOrNull(compareBy<PrayerAnchor>({ it.time }, { it.tieBreakPriority }))
-            ?.prayer
-            ?: "isha"
-    }
+        jumuahSessions.forEach { session ->
+            add(PrayerAnchor(session.salahTime, tieBreakPriority = 1, prayer = "jumuah"))
+        }
+    }.sortedWith(compareBy<PrayerAnchor>({ it.time }, { it.tieBreakPriority }))
 
     private fun validateStructure(schedule: PrayerScheduleInput) {
         if (schedule.days.isEmpty()) fail("SCHEDULE_EMPTY")
@@ -278,9 +356,9 @@ class PrayerTimeEngine(
     }
 
     private fun resolvePrayers(
-        schedule: PrayerScheduleInput,
         day: PrayerDayInput,
         date: LocalDate,
+        iqamahFor: (String, LocalTime) -> LocalTime?,
     ): LinkedHashMap<String, ResolvedPrayer> {
         val adhanByPrayer = linkedMapOf(
             "fajr" to parseTime(day.fajr),
@@ -297,11 +375,60 @@ class PrayerTimeEngine(
             val iqamah = if (prayer == "sunrise") {
                 null
             } else {
-                resolveIqamah(schedule, date, prayer, adhan)
+                iqamahFor(prayer, adhan)
             }
             ResolvedPrayer(prayer, adhan, iqamah)
         }
     }
+
+    private inner class PreparationPolicies(schedule: PrayerScheduleInput) {
+        private val overrides = schedule.iqamahDateOverrides.associateBy { it.localDate to it.prayer }
+        private val rulesByPrayer = schedule.iqamahRules.map {
+            ParsedRule(it, parseDate(it.validFrom), parseDate(it.validTo))
+        }.groupBy { it.input.prayer }
+        private val sessions = schedule.jumuahSessions.map {
+            ParsedSession(
+                parseDate(it.validFrom),
+                parseDate(it.validTo),
+                ResolvedJumuahSession(it.id, it.label, it.khutbahTime?.let(::parseTime), parseTime(it.salahTime)),
+            )
+        }
+
+        fun resolveIqamah(date: LocalDate, prayer: String, adhan: LocalTime): LocalTime? {
+            overrides[date.toString() to prayer]?.let { return resolveValue(date, adhan, it) }
+            var winner: IqamahRuleInput? = null
+            var ambiguous = false
+            rulesByPrayer[prayer].orEmpty().forEach { rule ->
+                if (!date.isBefore(rule.from) && !date.isAfter(rule.to) && rule.input.matches(date.dayOfWeek)) {
+                    val priority = winner?.priority
+                    when {
+                        priority == null || rule.input.priority > priority -> {
+                            winner = rule.input
+                            ambiguous = false
+                        }
+                        rule.input.priority == priority -> ambiguous = true
+                    }
+                }
+            }
+            if (ambiguous) fail("IQAMAH_RULE_AMBIGUOUS", date)
+            return winner?.let { resolveValue(date, adhan, it) }
+        }
+
+        fun resolveJumuah(date: LocalDate): List<ResolvedJumuahSession> =
+            if (date.dayOfWeek != DayOfWeek.FRIDAY) emptyList() else sessions.asSequence()
+                .filter { !date.isBefore(it.from) && !date.isAfter(it.to) }
+                .map { it.resolved }
+                .sortedWith(compareBy<ResolvedJumuahSession>({ it.salahTime }, { it.id }))
+                .toList()
+    }
+
+    private data class ParsedRule(val input: IqamahRuleInput, val from: LocalDate, val to: LocalDate)
+
+    private data class ParsedSession(
+        val from: LocalDate,
+        val to: LocalDate,
+        val resolved: ResolvedJumuahSession,
+    )
 
     private fun resolveIqamah(
         schedule: PrayerScheduleInput,
@@ -482,6 +609,8 @@ class PrayerTimeEngine(
         if (duration.isZero) return 0
         return duration.seconds + if (duration.nano > 0) 1 else 0
     }
+
+    private val eventComparator = compareBy<PrayerEvent>({ it.instant }, { eventRank(it.kind) }, { it.label })
 
     private fun eventRank(kind: PrayerEventKind): Int = when (kind) {
         PrayerEventKind.ADHAN -> 0

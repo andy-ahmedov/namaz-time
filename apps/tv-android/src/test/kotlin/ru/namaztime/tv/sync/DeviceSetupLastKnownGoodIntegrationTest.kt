@@ -53,7 +53,7 @@ class DeviceSetupLastKnownGoodIntegrationTest {
             SnapshotActivationGate.authenticated(rawBytes, verifier),
         )
         val beforeSelection = database.snapshotDao().getSelection()
-        val beforeSchedule = RoomPrayerScheduleRepository(database.snapshotDao())
+        val beforeSchedule = RoomPrayerScheduleRepository(database.snapshotDao(), verifier.selectionTrust())
             .observeActiveSchedule()
             .first { it != null }!!
 
@@ -77,7 +77,7 @@ class DeviceSetupLastKnownGoodIntegrationTest {
         assertEquals("pending_review", (result as DeviceSetupResult.Success).value.status)
         assertEquals(beforeSelection, database.snapshotDao().getSelection())
         assertEquals(PILOT_LOCAL_SNAPSHOT_ID, database.snapshotDao().getSelection()?.activeSnapshotId)
-        val afterSchedule = RoomPrayerScheduleRepository(database.snapshotDao())
+        val afterSchedule = RoomPrayerScheduleRepository(database.snapshotDao(), verifier.selectionTrust())
             .observeActiveSchedule()
             .first { it != null }!!
         assertEquals(beforeSchedule, afterSchedule)

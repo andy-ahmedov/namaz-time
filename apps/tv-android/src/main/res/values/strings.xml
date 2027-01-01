@@ -277,4 +277,10 @@
     <string name="qr_insufficient_space">Ссылка слишком длинная для QR этого размера</string>
     <string name="compact_prayer_schedule">Расписание намазов</string>
     <string name="schedule_block_transparency">Прозрачность блоков: %1$d%%</string>
+    <string name="operator_preferences_loading">Загрузка локальных настроек…</string>
+    <string name="operator_preferences_unavailable">Локальные настройки недоступны</string>
+    <string name="operator_preferences_using_saved">Не удалось прочитать настройки. Используются последние сохранённые значения.</string>
+    <string name="operator_preferences_adhan_only">Не удалось прочитать настройки. Показано только время азана.</string>
+    <string name="operator_preferences_retry">Повторить</string>
+    <string name="operator_preferences_back">Назад</string>
 </resources>

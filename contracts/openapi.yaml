@@ -952,6 +952,7 @@ components:
             $ref: '#/components/schemas/RegistryPolicyOption'
         allowed_actions:
           type: array
+          description: request_binding is present only for a staged revision with at least one selectable legacy approval-bound option; qualified public options cannot use this action.
           uniqueItems: true
           items:
             type: string
@@ -1018,6 +1019,7 @@ components:
           items:
             type: string
             enum: [request_binding]
+          description: Present only for staged sets containing a selectable legacy approval-bound choice. In mixed sets the action applies only to legacy choices; qualified-only sets have no review action.
     DeviceCityScheduleChoicesResponse:
       type: object
       additionalProperties: false
@@ -1080,6 +1082,7 @@ components:
           items:
             type: string
             enum: [request_selection]
+          description: Present only for staged sets containing a selectable legacy approval-bound choice. In mixed sets the action applies only to legacy choices; qualified-only sets have no review action.
     CityScheduleChoice:
       type: object
       additionalProperties: false
@@ -1365,6 +1368,7 @@ components:
         requested_at:
           type: string
           format: date-time
+          description: First accepted request time in persisted UTC microsecond precision; retained for identical device interaction retries and shared with the audit event.
     RegistryBindingRequestResponse:
       type: object
       additionalProperties: false

@@ -201,7 +201,7 @@ not alter the active registry or any device assignment.
 T039 adds a revision-specific assessment endpoint that returns every applicable
 option with precedence, authority evidence, scope, freshness and a stable
 blocked reason. A second endpoint accepts only an explicitly named selectable
-policy from a still-staged revision and appends a `pending_review` request. The
+legacy approval-bound policy from a still-staged revision and appends a `pending_review` request. The
 request is an audit/review handoff, not executable state. See
 `REGISTRY_OPERATOR_WORKFLOW.md`.
 
@@ -218,9 +218,55 @@ execution path remains fail closed.
 T041 device search uses the same exact normalized canonical/alias matching but
 against the private server-configured immutable setup revision for that
 device's mosque, or the active revision when no staged revision is configured.
-The TV cannot name a revision or mosque. An explicit staged choice produces
+The TV cannot name a revision or mosque. An explicit staged legacy choice produces
 only a v8 append-only `pending_review` proposal; active registry state and the
 last-known-good signed snapshot are unchanged.
+Qualified public choices remain discoverable and use the separate authenticated
+activation contract, never the legacy mosque-binding request tables. Device
+request retries compare stable selection content and retain the first stored
+UTC timestamp; the initial response uses the same PostgreSQL precision as retries.
+
+## Verified registry reads (A09)
+
+`PROPOSAL`: PostgreSQL-backed `ActiveReader` and `PersistentService` resolution
+and assessment reuse at most two fully verified immutable `Registry` values per
+store instance. Each call first reads current revision metadata; active requests
+join the active pointer and revision identity in one SQL statement. Named
+assessments read active metadata separately to label the result, without loading
+an unrelated active dataset. There is no cached active pointer, state label,
+assessment result, authority decision or admission receipt.
+
+A miss reads all content in a read-only repeatable-read transaction, verifies
+schema/qualification/catalog binding, validates the complete dataset, recomputes
+its canonical SHA-256 and requires all metadata to match the initial read. The
+cache key is revision ID plus content hash; immutable metadata must also match.
+Activation or rollback by another process is visible to the next metadata read,
+including reuse of a previously verified revision. In-flight requests can finish
+against the revision observed at their metadata read; this is not a promise
+that the pointer cannot change before an HTTP response arrives.
+
+Only one cold load per store runs at a time. Cache hits do not wait for that
+load, waiting callers can cancel, and failed/cancelled loads are not retained.
+Two entries bound retained revisions, not total bytes or process peak memory;
+one additional revision may be loading and callers can temporarily retain older
+values. Large distinct staged requests can queue behind another cold load.
+Response slices are copied. City/region lookups use private indices, and one
+validation pass reuses successful timezone loads across repeated IANA IDs.
+
+`Load`, `Active`, activation/rollback and transactional binding-request checks
+remain uncached. Fresh executable approval, source-currentness and signed
+snapshot verification are still required at their existing admission boundaries.
+Search SQL and the public API contract are unchanged. A warmed read cache is
+not a continuous integrity scan of PostgreSQL child tables: privileged late
+insertion under an unchanged revision/hash cannot enter its original verified
+contents, but drift is detected on cold reload or uncached admission. Existing
+append-only triggers do not prohibit every late child insertion. Runtime
+read-only roles cannot perform it. No new schema, permissions, publication,
+trust anchor or external authority claim is introduced.
+
+Rollback of this code drops the process-local cache and restores full reads;
+there is no database migration or persisted cache to undo. Physical TV
+performance is unrelated to this backend change.
 
 ## Verification evidence
 

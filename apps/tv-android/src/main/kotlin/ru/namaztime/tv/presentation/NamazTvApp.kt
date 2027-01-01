@@ -3,22 +3,23 @@ package ru.namaztime.tv.presentation
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -37,6 +38,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
@@ -50,6 +54,7 @@ import ru.namaztime.tv.domain.CampaignResolution
 import ru.namaztime.tv.repository.ScheduleLayoutMode
 import ru.namaztime.tv.domain.CountdownPolicy
 import ru.namaztime.tv.domain.PrayerTimeEngine
+import ru.namaztime.tv.domain.PrayerSchedulePreparation
 import ru.namaztime.tv.domain.PrayerTimeResolution
 import ru.namaztime.tv.domain.QrCodeGenerator
 import ru.namaztime.tv.repository.CorruptLocalSnapshotException
@@ -71,18 +76,18 @@ import ru.namaztime.tv.repository.OperatorImageSelectionDecision
 import ru.namaztime.tv.repository.OperatorImageSelectionEnvironment
 import ru.namaztime.tv.repository.OperatorImageSelectionFeedback
 import ru.namaztime.tv.repository.OperatorImageSlot
+import ru.namaztime.tv.repository.OperatorImageReadPermission
 import ru.namaztime.tv.repository.OperatorMediaImage
 import ru.namaztime.tv.repository.OperatorMediaImageCatalog
 import ru.namaztime.tv.repository.OperatorMediaImagePager
 import ru.namaztime.tv.repository.OperatorMediaImagePickerContent
-import ru.namaztime.tv.repository.OPERATOR_IMAGE_MIME_TYPES
 import ru.namaztime.tv.repository.PrayerScheduleRepository
 import ru.namaztime.tv.repository.toCampaignInputs
 import ru.namaztime.tv.repository.toCampaignInput
 import ru.namaztime.tv.repository.toDonationCampaignInput
-import ru.namaztime.tv.repository.toTimeEngineInput
 import java.io.IOException
 import java.time.Clock
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
@@ -120,13 +125,30 @@ fun NamazTvApp(
     imageSelectionEnvironment: OperatorImageSelectionEnvironment? = null,
     imageAssetImporter: OperatorImageAssetImporter? = null,
     mediaImageCatalog: OperatorMediaImageCatalog? = null,
+    operatorPreferencesController: OperatorPreferencesReadController? = null,
 ) {
-    val preferences by operatorPreferencesRepository.preferences.collectAsStateWithLifecycle(
-        initialValue = OperatorPreferences(),
+    val preferencesController = operatorPreferencesController ?: viewModel<OperatorPreferencesViewModel>(
+        factory = remember(operatorPreferencesRepository) {
+            viewModelFactory { initializer { OperatorPreferencesViewModel(operatorPreferencesRepository) } }
+        },
     )
+    val preferencesReadState by preferencesController.state.collectAsStateWithLifecycle()
+    val knownPreferences = when (val state = preferencesReadState) {
+        OperatorPreferencesReadState.Loading -> null
+        is OperatorPreferencesReadState.Ready -> state.value
+        is OperatorPreferencesReadState.ReadError -> state.lastKnownGood
+    }
+    val preferences = knownPreferences ?: OperatorPreferences(showIqamahOnSchedule = false)
+    val preferencesReady = preferencesReadState is OperatorPreferencesReadState.Ready
     val navController = rememberNavController()
     val currentEntry by navController.currentBackStackEntryAsState()
     val coroutineScope = rememberCoroutineScope()
+    fun canEditPreferences(): Boolean = preferencesController.state.value is OperatorPreferencesReadState.Ready
+    fun editPreferences(block: suspend () -> Unit) {
+        coroutineScope.launch {
+            if (canEditPreferences()) block()
+        }
+    }
     val context = LocalContext.current
     val imageEnvironment = remember(context, imageSelectionEnvironment) {
         imageSelectionEnvironment ?: AndroidOperatorImageSelectionEnvironment(context)
@@ -141,8 +163,9 @@ fun NamazTvApp(
     val imageSelectionCoordinator = remember { OperatorImageSelectionCoordinator() }
     var customAssetVersion by remember { mutableLongStateOf(0L) }
     var donationAssetVersion by remember { mutableLongStateOf(0L) }
-    var pendingExternalSlot by remember { mutableStateOf<OperatorImageSlot?>(null) }
-    var pendingPermissionSlot by remember { mutableStateOf<OperatorImageSlot?>(null) }
+    var pendingImageSelection by rememberSaveable(stateSaver = PendingExternalImageSelection.Saver) {
+        mutableStateOf<PendingExternalImageSelection?>(null)
+    }
     var mediaPickerSession by remember { mutableStateOf<MediaImagePickerSession?>(null) }
     var imageSelectionFeedback by remember {
         mutableStateOf<OperatorImageSelectionFeedback?>(null)
@@ -162,7 +185,9 @@ fun NamazTvApp(
     }
 
     fun importSelectedImage(slot: OperatorImageSlot, uri: Uri) {
+        if (!canEditPreferences()) return
         coroutineScope.launch {
+            if (!canEditPreferences()) return@launch
             val importResult = try {
                 imageImporter.import(slot, uri)
             } catch (cancelled: CancellationException) {
@@ -170,6 +195,15 @@ fun NamazTvApp(
             } catch (_: Exception) {
                 OperatorImageImportResult.Inaccessible
             }
+            // The private file has already changed even if the preference write
+            // is later rejected or fails. Invalidate every consumer of this slot.
+            if (importResult == OperatorImageImportResult.Imported) {
+                when (slot) {
+                    OperatorImageSlot.BACKGROUND -> customAssetVersion += 1L
+                    OperatorImageSlot.DONATION -> donationAssetVersion += 1L
+                }
+            }
+            if (!canEditPreferences()) return@launch
             val finalResult = if (importResult == OperatorImageImportResult.Imported) {
                 try {
                     when (slot) {
@@ -177,13 +211,11 @@ fun NamazTvApp(
                             operatorPreferencesRepository.setBackgroundStyleId(
                                 CUSTOM_BACKGROUND_STYLE_ID,
                             )
-                            customAssetVersion += 1L
                         }
                         OperatorImageSlot.DONATION -> {
                             operatorPreferencesRepository.setDonationImageStyleId(
                                 CUSTOM_DONATION_IMAGE_STYLE_ID,
                             )
-                            donationAssetVersion += 1L
                         }
                     }
                     importResult
@@ -201,6 +233,7 @@ fun NamazTvApp(
     }
 
     fun openMediaStore(slot: OperatorImageSlot) {
+        if (!canEditPreferences()) return
         mediaPickerSession = MediaImagePickerSession(slot = slot)
         coroutineScope.launch {
             try {
@@ -224,39 +257,53 @@ fun NamazTvApp(
         }
     }
 
-    fun handleExternalPickerResult(uri: Uri?) {
-        val slot = pendingExternalSlot ?: return
-        pendingExternalSlot = null
-        if (uri == null) {
-            finishImageSelection(slot, null)
-        } else {
-            importSelectedImage(slot, uri)
-        }
-    }
-
-    val documentPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-        ::handleExternalPickerResult,
-    )
-    val photoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia(),
-        ::handleExternalPickerResult,
-    )
-    val mediaPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        val slot = pendingPermissionSlot ?: return@rememberLauncherForActivityResult
-        pendingPermissionSlot = null
-        if (granted) {
-            openMediaStore(slot)
-        } else {
-            finishImageSelection(
-                slot,
-                imageSelectionCoordinator.permissionResultFeedback(granted = false),
+    pendingImageSelection?.let { request ->
+        key(request.id) {
+            ExternalImageSelection(
+                request = request,
+                preferencesController = preferencesController,
+                environment = imageEnvironment,
+                onReceived = {
+                    if (pendingImageSelection?.id == request.id) {
+                        pendingImageSelection = pendingImageSelection?.copy(resultReceived = true)
+                    }
+                },
+                onInvalidated = {
+                    if (pendingImageSelection?.id == request.id) {
+                        pendingImageSelection = pendingImageSelection?.copy(cancelled = true)
+                    }
+                },
+                onComplete = complete@{ result ->
+                    if (pendingImageSelection?.id != request.id) return@complete
+                    val cancelled = pendingImageSelection?.cancelled == true
+                    pendingImageSelection = null
+                    if (cancelled || !canEditPreferences()) return@complete
+                    when (result) {
+                        is ExternalImageSelectionResult.Image -> {
+                            if (request.route != ExternalImageSelectionRoute.DOCUMENT &&
+                                request.route != ExternalImageSelectionRoute.PHOTO
+                            ) return@complete
+                            if (result.uri == null) finishImageSelection(request.slot, null)
+                            else importSelectedImage(request.slot, result.uri)
+                        }
+                        is ExternalImageSelectionResult.Permission -> {
+                            if (request.route != ExternalImageSelectionRoute.LEGACY_MEDIA_PERMISSION &&
+                                request.route != ExternalImageSelectionRoute.MEDIA_PERMISSION
+                            ) return@complete
+                            if (result.granted) openMediaStore(request.slot)
+                            else finishImageSelection(request.slot, OperatorImageSelectionFeedback.PERMISSION_DENIED)
+                        }
+                        ExternalImageSelectionResult.LaunchFailed -> {
+                            finishImageSelection(request.slot, OperatorImageSelectionFeedback.INACCESSIBLE)
+                        }
+                        ExternalImageSelectionResult.ReadFailed -> Unit
+                    }
+                },
             )
         }
     }
     val beginImageSelection: (OperatorImageSlot) -> Unit = begin@{ slot ->
+        if (!canEditPreferences() || pendingImageSelection != null) return@begin
         imageSelectionFeedback = null
         val decision = try {
             imageSelectionCoordinator.decide(imageEnvironment.capabilities())
@@ -266,20 +313,30 @@ fun NamazTvApp(
         }
         when (decision) {
             OperatorImageSelectionDecision.OpenDocument -> {
-                pendingExternalSlot = slot
-                documentPicker.launch(OPERATOR_IMAGE_MIME_TYPES)
+                pendingImageSelection = PendingExternalImageSelection(slot, ExternalImageSelectionRoute.DOCUMENT)
             }
             OperatorImageSelectionDecision.PhotoPicker -> {
-                pendingExternalSlot = slot
-                photoPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                )
+                pendingImageSelection = PendingExternalImageSelection(slot, ExternalImageSelectionRoute.PHOTO)
             }
             OperatorImageSelectionDecision.MediaStore -> openMediaStore(slot)
             is OperatorImageSelectionDecision.RequestPermission -> {
-                pendingPermissionSlot = slot
-                mediaPermission.launch(imageEnvironment.permissionName(decision.permission))
+                val route = when (decision.permission) {
+                    OperatorImageReadPermission.LEGACY_MEDIA_IMAGES -> ExternalImageSelectionRoute.LEGACY_MEDIA_PERMISSION
+                    OperatorImageReadPermission.MEDIA_IMAGES -> ExternalImageSelectionRoute.MEDIA_PERMISSION
+                }
+                pendingImageSelection = PendingExternalImageSelection(slot, route)
             }
+        }
+    }
+    LaunchedEffect(preferencesReadState) {
+        if (preferencesReadState is OperatorPreferencesReadState.ReadError) {
+            // Keep a cancelled launch registered until its result is drained;
+            // unregistering early would leave its URI queued in AndroidX.
+            pendingImageSelection = pendingImageSelection?.copy(cancelled = true)
+        }
+        if (!preferencesReady) {
+            mediaPickerSession = null
+            imageSelectionFeedback = null
         }
     }
     LaunchedEffect(imageSelectionFeedback) {
@@ -289,18 +346,25 @@ fun NamazTvApp(
     }
     val campaignEngine = remember { CampaignEngine() }
     val qrCodeGenerator = remember { QrCodeGenerator() }
-    val observedSchedule by prayerScheduleRepository.observeForDisplay()
-        .collectAsStateWithLifecycle(initialValue = DisplayScheduleState.Unavailable)
     val bootstrap by bootstrapState.collectAsStateWithLifecycle(
         initialValue = SnapshotBootstrapState.Pending,
     )
+    // Authentication runs once per subscription/Room invalidation. A completed
+    // bootstrap explicitly retries a collector that saw pre-recovery corruption.
+    val displayScheduleFlow = remember(prayerScheduleRepository, bootstrap) {
+        prayerScheduleRepository.observeForDisplay()
+    }
+    val observedSchedule by displayScheduleFlow
+        .collectAsStateWithLifecycle(initialValue = DisplayScheduleState.Unavailable)
     val availableSchedule = (observedSchedule as? DisplayScheduleState.Available)?.schedule
     val campaignPreview = remember(
+        knownPreferences != null,
         availableSchedule,
         preferences.qrConfiguration,
         campaignEngine,
         qrCodeGenerator,
     ) {
+        if (knownPreferences == null) return@remember null
         val operatorCampaign = preferences.qrConfiguration
             .takeUnless { it.isEmpty }
             ?.toCampaignInput()
@@ -345,242 +409,274 @@ fun NamazTvApp(
 
     AppLanguageProvider(preferences.languageTag) {
         NamazTvTheme {
-            Box(Modifier.fillMaxSize()) {
-                TvAtmosphericBackground(
-                    styleId = preferences.backgroundStyleId,
-                    customAssetVersion = customAssetVersion,
-                    compact = (currentEntry?.destination?.route ?: DISPLAY_ROUTE) == DISPLAY_ROUTE &&
-                        preferences.scheduleLayoutMode == ScheduleLayoutMode.RIGHT_SIDE_COMPACT &&
-                        !(preferences.displayMode == OperatorDisplayMode.DONATION && donationQrState != null),
-                )
-                NavHost(
-                    navController = navController,
-                    startDestination = DISPLAY_ROUTE,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    composable(DISPLAY_ROUTE) {
-                        DisplayRoute(
-                            schedule =
-                                (observedSchedule as? DisplayScheduleState.Available)?.schedule,
-                            localDiagnostic =
-                                (observedSchedule as? DisplayScheduleState.Diagnostic)?.supportCode,
-                            bootstrapState = bootstrap,
-                            clock = clock,
-                            tickIntervalMillis = tickIntervalMillis,
-                            campaignEngine = campaignEngine,
-                            qrCodeGenerator = qrCodeGenerator,
-                            operatorPreferences = preferences,
-                            donationQrState = donationQrState,
-                            donationAssetVersion = donationAssetVersion,
-                            screenRetentionShiftEnabled =
-                                preferences.screenRetentionShiftEnabled,
-                            onOpenSettings = { navController.navigate(SETTINGS_ROUTE) },
-                        )
-                    }
-                    composable(SETTINGS_ROUTE) {
-                        SettingsShell(
-                            initialDestination = SettingsDestination.fromRoute(
-                                preferences.lastSettingsDestination,
-                            ),
-                            onDestinationChanged = { destination ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository.setLastSettingsDestination(
-                                            destination.route,
-                                        )
-                                    } catch (_: IOException) {
-                                        // Focus remains usable if non-critical persistence fails.
-                                    }
-                                }
-                            },
-                            onExit = { navController.popBackStack() },
-                            onOpenDeviceSetup = deviceSetupController?.let {
-                                {
-                                    navController.navigate(DeviceSetupRoute) {
-                                        launchSingleTop = true
-                                    }
-                                }
-                            },
-                            campaignPreview = campaignPreview,
-                            schedule = availableSchedule,
-                            preferences = preferences,
-                            buildIdentity = currentAppBuildIdentity(),
-                            pilotLocalRuntime = BuildConfig.PILOT_LOCAL_RUNTIME,
-                            onShowIqamahOnScheduleChanged = { enabled ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository.setShowIqamahOnSchedule(enabled)
-                                    } catch (_: IOException) {
-                                        // Retain the persisted presentation.
-                                    }
-                                }
-                            },
-                            onScheduleBlockTransparencyChanged = { percent ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository.setScheduleBlockTransparency(percent)
-                                    } catch (_: IOException) {
-                                        // Keep the last persisted value when storage is unavailable.
-                                    }
-                                }
-                            },
-                            onScheduleLayoutModeChanged = { mode ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository.setScheduleLayoutMode(mode)
-                                    } catch (_: IOException) {
-                                        // Retain the persisted presentation.
-                                    }
-                                }
-                            },
-                            onScreenRetentionShiftChanged = { enabled ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository
-                                            .setScreenRetentionShiftEnabled(enabled)
-                                    } catch (_: IOException) {
-                                        // The display remains usable if a preference write fails.
-                                    }
-                                }
-                            },
-                            onMosquePresentationIdentityChanged = { identity ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository
-                                            .setMosquePresentationIdentity(identity)
-                                    } catch (_: IOException) {
-                                        // The last valid local display identity remains active.
-                                    } catch (_: IllegalArgumentException) {
-                                        // Invalid local labels never replace canonical fallbacks.
-                                    }
-                                }
-                            },
-                            onBackgroundStyleChanged = { styleId ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository.setBackgroundStyleId(styleId)
-                                    } catch (_: IOException) {
-                                        // The current background remains if persistence fails.
-                                    }
-                                }
-                            },
-                            onLanguageChanged = { languageTag ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository.setLanguageTag(languageTag)
-                                    } catch (_: IOException) {
-                                        // The current language remains if persistence fails.
-                                    }
-                                }
-                            },
-                            onQrConfigurationChanged = { configuration ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository.setQrConfiguration(configuration)
-                                    } catch (_: IOException) {
-                                        // The last valid local QR remains active if persistence fails.
-                                    } catch (_: IllegalArgumentException) {
-                                        // Invalid operator input is rejected without changing the display.
-                                    }
-                                }
-                            },
-                            onIqamahConfigurationChanged = { configuration ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository
-                                            .setIqamahConfiguration(configuration)
-                                    } catch (_: IOException) {
-                                        // The last valid local iqamah settings remain active.
-                                    } catch (_: IllegalArgumentException) {
-                                        // Invalid operator input is rejected without changing the display.
-                                    }
-                                }
-                            },
-                            onDonationConfigurationChanged = { configuration ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository
-                                            .setDonationConfiguration(configuration)
-                                    } catch (_: IOException) {
-                                        // The last valid donation screen remains active.
-                                    } catch (_: IllegalArgumentException) {
-                                        // Invalid operator input is rejected without state change.
-                                    }
-                                }
-                            },
-                            onDonationDisplayModeChanged = { configuration, mode ->
-                                coroutineScope.launch {
-                                    try {
-                                        operatorPreferencesRepository
-                                            .setDonationConfiguration(configuration)
-                                        operatorPreferencesRepository.setDisplayMode(mode)
-                                    } catch (_: IOException) {
-                                        // A partial write cannot enable an invalid donation screen.
-                                    } catch (_: IllegalArgumentException) {
-                                        // Invalid content cannot replace the prayer schedule.
-                                    }
-                                }
-                            },
-                            onPickCustomBackground = {
-                                beginImageSelection(OperatorImageSlot.BACKGROUND)
-                            },
-                            onPickCustomDonationImage = {
-                                beginImageSelection(OperatorImageSlot.DONATION)
-                            },
-                            customAssetVersion = customAssetVersion,
-                            donationAssetVersion = donationAssetVersion,
-                            imagePickerFocusRequest = imagePickerFocusRequest,
-                            onOpenSystemSettings = {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${context.packageName}"),
-                                    ),
-                                )
-                            },
-                        )
-                    }
-                    if (deviceSetupController != null) {
-                        composable<DeviceSetupRoute> {
-                            val setupState by deviceSetupController.state.collectAsStateWithLifecycle()
-                            LaunchedEffect(setupState.activation) {
-                                if (setupState.activation is ScheduleActivationUiState.Activated) {
-                                    try {
-                                        operatorPreferencesRepository.setMosquePresentationIdentity(
-                                            OperatorMosquePresentationIdentity(),
-                                        )
-                                    } catch (_: IOException) {
-                                        // The newly selected schedule remains active and explicit.
-                                    }
-                                    deviceSetupController.resetAfterExit()
-                                    navController.popBackStack(DISPLAY_ROUTE, inclusive = false)
-                                }
-                            }
-                            val backOrExit = {
-                                if (setupState.step == DeviceSetupStep.SEARCH) {
-                                    deviceSetupController.resetAfterExit()
-                                    navController.popBackStack()
-                                } else {
-                                    deviceSetupController.backToSearch()
-                                }
-                                Unit
-                            }
-                            DeviceScheduleSetupScreen(
-                                state = setupState,
-                                activeSchedule = availableSchedule?.toActiveScheduleSummaryUi(),
-                                onQueryChanged = deviceSetupController::onQueryChanged,
-                                onRetrySearch = deviceSetupController::retrySearch,
-                                onCitySelected = deviceSetupController::selectCity,
-                                onBack = backOrExit,
-                                onRetryScheduleChoices = deviceSetupController::retryScheduleChoices,
-                                onScheduleChoiceSelected = deviceSetupController::selectScheduleChoice,
-                                onRetryScheduleChoiceRequest = deviceSetupController::retryScheduleChoiceRequest,
-                                onActivatePreview = deviceSetupController::activatePreview,
+            Box(Modifier.fillMaxSize().background(NamazTvTheme.colors.backgroundBottom)) {
+                Column(Modifier.fillMaxSize()) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = DISPLAY_ROUTE,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    ) {
+                        composable(DISPLAY_ROUTE) {
+                            DisplayRoute(
+                                schedule =
+                                    (observedSchedule as? DisplayScheduleState.Available)?.schedule,
+                                localDiagnostic =
+                                    (observedSchedule as? DisplayScheduleState.Diagnostic)?.supportCode,
+                                bootstrapState = bootstrap,
+                                clock = clock,
+                                tickIntervalMillis = tickIntervalMillis,
+                                campaignEngine = campaignEngine,
+                                qrCodeGenerator = qrCodeGenerator,
+                                operatorPreferences = preferences,
+                                operatorPreferencesKnown = knownPreferences != null,
+                                donationQrState = donationQrState,
+                                donationAssetVersion = donationAssetVersion,
+                                screenRetentionShiftEnabled =
+                                    preferences.screenRetentionShiftEnabled,
+                                onOpenSettings = { navController.navigate(SETTINGS_ROUTE) },
+                                background = {
+                                    TvAtmosphericBackground(
+                                        styleId = preferences.backgroundStyleId,
+                                        customAssetVersion = customAssetVersion,
+                                        compact = preferences.scheduleLayoutMode == ScheduleLayoutMode.RIGHT_SIDE_COMPACT &&
+                                            !(preferences.displayMode == OperatorDisplayMode.DONATION && donationQrState != null),
+                                    )
+                                },
                             )
                         }
+                        composable(SETTINGS_ROUTE) {
+                            TvAtmosphericBackground(preferences.backgroundStyleId, customAssetVersion = customAssetVersion)
+                            if (!preferencesReady) {
+                                OperatorPreferencesRecoveryScreen(
+                                    loading = preferencesReadState is OperatorPreferencesReadState.Loading,
+                                    usesLastKnownGood = knownPreferences != null,
+                                    onRetry = preferencesController::retryRead,
+                                    onBack = { navController.popBackStack() },
+                                )
+                                return@composable
+                            }
+                            SettingsShell(
+                                initialDestination = SettingsDestination.fromRoute(
+                                    preferences.lastSettingsDestination,
+                                ),
+                                onDestinationChanged = { destination ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository.setLastSettingsDestination(
+                                                destination.route,
+                                            )
+                                        } catch (_: IOException) {
+                                            // Focus remains usable if non-critical persistence fails.
+                                        }
+                                    }
+                                },
+                                onExit = { navController.popBackStack() },
+                                onOpenDeviceSetup = deviceSetupController?.let {
+                                    openSetup@{
+                                        if (!canEditPreferences()) return@openSetup
+                                        navController.navigate(DeviceSetupRoute) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                },
+                                campaignPreview = campaignPreview,
+                                schedule = availableSchedule,
+                                preferences = preferences,
+                                buildIdentity = currentAppBuildIdentity(),
+                                pilotLocalRuntime = BuildConfig.PILOT_LOCAL_RUNTIME,
+                                onShowIqamahOnScheduleChanged = { enabled ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository.setShowIqamahOnSchedule(enabled)
+                                        } catch (_: IOException) {
+                                            // Retain the persisted presentation.
+                                        }
+                                    }
+                                },
+                                onScheduleBlockTransparencyChanged = { percent ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository.setScheduleBlockTransparency(percent)
+                                        } catch (_: IOException) {
+                                            // Keep the last persisted value when storage is unavailable.
+                                        }
+                                    }
+                                },
+                                onScheduleLayoutModeChanged = { mode ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository.setScheduleLayoutMode(mode)
+                                        } catch (_: IOException) {
+                                            // Retain the persisted presentation.
+                                        }
+                                    }
+                                },
+                                onScreenRetentionShiftChanged = { enabled ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository
+                                                .setScreenRetentionShiftEnabled(enabled)
+                                        } catch (_: IOException) {
+                                            // The display remains usable if a preference write fails.
+                                        }
+                                    }
+                                },
+                                onMosquePresentationIdentityChanged = { identity ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository
+                                                .setMosquePresentationIdentity(identity)
+                                        } catch (_: IOException) {
+                                            // The last valid local display identity remains active.
+                                        } catch (_: IllegalArgumentException) {
+                                            // Invalid local labels never replace canonical fallbacks.
+                                        }
+                                    }
+                                },
+                                onBackgroundStyleChanged = { styleId ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository.setBackgroundStyleId(styleId)
+                                        } catch (_: IOException) {
+                                            // The current background remains if persistence fails.
+                                        }
+                                    }
+                                },
+                                onLanguageChanged = { languageTag ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository.setLanguageTag(languageTag)
+                                        } catch (_: IOException) {
+                                            // The current language remains if persistence fails.
+                                        }
+                                    }
+                                },
+                                onQrConfigurationChanged = { configuration ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository.setQrConfiguration(configuration)
+                                        } catch (_: IOException) {
+                                            // The last valid local QR remains active if persistence fails.
+                                        } catch (_: IllegalArgumentException) {
+                                            // Invalid operator input is rejected without changing the display.
+                                        }
+                                    }
+                                },
+                                onIqamahConfigurationChanged = { configuration ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository
+                                                .setIqamahConfiguration(configuration)
+                                        } catch (_: IOException) {
+                                            // The last valid local iqamah settings remain active.
+                                        } catch (_: IllegalArgumentException) {
+                                            // Invalid operator input is rejected without changing the display.
+                                        }
+                                    }
+                                },
+                                onDonationConfigurationChanged = { configuration ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository
+                                                .setDonationConfiguration(configuration)
+                                        } catch (_: IOException) {
+                                            // The last valid donation screen remains active.
+                                        } catch (_: IllegalArgumentException) {
+                                            // Invalid operator input is rejected without state change.
+                                        }
+                                    }
+                                },
+                                onDonationDisplayModeChanged = { configuration, mode ->
+                                    editPreferences {
+                                        try {
+                                            operatorPreferencesRepository
+                                                .setDonationConfiguration(configuration)
+                                            if (canEditPreferences()) operatorPreferencesRepository.setDisplayMode(mode)
+                                        } catch (_: IOException) {
+                                            // A partial write cannot enable an invalid donation screen.
+                                        } catch (_: IllegalArgumentException) {
+                                            // Invalid content cannot replace the prayer schedule.
+                                        }
+                                    }
+                                },
+                                onPickCustomBackground = {
+                                    beginImageSelection(OperatorImageSlot.BACKGROUND)
+                                },
+                                onPickCustomDonationImage = {
+                                    beginImageSelection(OperatorImageSlot.DONATION)
+                                },
+                                customAssetVersion = customAssetVersion,
+                                donationAssetVersion = donationAssetVersion,
+                                imagePickerFocusRequest = imagePickerFocusRequest,
+                                onOpenSystemSettings = {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.parse("package:${context.packageName}"),
+                                        ),
+                                    )
+                                },
+                            )
+                        }
+                        if (deviceSetupController != null) {
+                            composable<DeviceSetupRoute> {
+                                TvAtmosphericBackground(preferences.backgroundStyleId, customAssetVersion = customAssetVersion)
+                                if (!preferencesReady) {
+                                    OperatorPreferencesRecoveryScreen(
+                                        loading = preferencesReadState is OperatorPreferencesReadState.Loading,
+                                        usesLastKnownGood = knownPreferences != null,
+                                        onRetry = preferencesController::retryRead,
+                                        onBack = { navController.popBackStack() },
+                                    )
+                                    return@composable
+                                }
+                                val setupState by deviceSetupController.state.collectAsStateWithLifecycle()
+                                LaunchedEffect(setupState.activation) {
+                                    if (setupState.activation is ScheduleActivationUiState.Activated && canEditPreferences()) {
+                                        try {
+                                            operatorPreferencesRepository.setMosquePresentationIdentity(
+                                                OperatorMosquePresentationIdentity(),
+                                            )
+                                        } catch (_: IOException) {
+                                            // The newly selected schedule remains active and explicit.
+                                        }
+                                        deviceSetupController.resetAfterExit()
+                                        navController.popBackStack(DISPLAY_ROUTE, inclusive = false)
+                                    }
+                                }
+                                val backOrExit = {
+                                    if (setupState.step == DeviceSetupStep.SEARCH) {
+                                        deviceSetupController.resetAfterExit()
+                                        navController.popBackStack()
+                                    } else {
+                                        deviceSetupController.backToSearch()
+                                    }
+                                    Unit
+                                }
+                                DeviceScheduleSetupScreen(
+                                    state = setupState,
+                                    activeSchedule = availableSchedule?.toActiveScheduleSummaryUi(),
+                                    onQueryChanged = { if (canEditPreferences()) deviceSetupController.onQueryChanged(it) },
+                                    onRetrySearch = { if (canEditPreferences()) deviceSetupController.retrySearch() },
+                                    onCitySelected = { if (canEditPreferences()) deviceSetupController.selectCity(it) },
+                                    onBack = backOrExit,
+                                    onRetryScheduleChoices = { if (canEditPreferences()) deviceSetupController.retryScheduleChoices() },
+                                    onScheduleChoiceSelected = { if (canEditPreferences()) deviceSetupController.selectScheduleChoice(it) },
+                                    onRetryScheduleChoiceRequest = { if (canEditPreferences()) deviceSetupController.retryScheduleChoiceRequest() },
+                                    onActivatePreview = { if (canEditPreferences()) deviceSetupController.activatePreview() },
+                                )
+                            }
+                        }
+                    }
+                    if (!preferencesReady && (currentEntry?.destination?.route ?: DISPLAY_ROUTE) == DISPLAY_ROUTE) {
+                        OperatorPreferencesWarning(
+                            usesLastKnownGood = knownPreferences != null,
+                            loading = preferencesReadState is OperatorPreferencesReadState.Loading,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(bottom = 24.dp),
+                        )
                     }
                 }
-                mediaPickerSession?.let { session ->
+                mediaPickerSession?.takeIf { preferencesReady }?.let { session ->
                     MediaStoreImagePickerScreen(
                         content = session.content,
                         loading = session.loading,
@@ -589,7 +685,7 @@ fun NamazTvApp(
                             importSelectedImage(session.slot, Uri.parse(image.contentUri))
                         },
                         onLoadMore = {
-                            if (!session.loading && session.content.nextOffset != null) {
+                            if (canEditPreferences() && !session.loading && session.content.nextOffset != null) {
                                 mediaPickerSession = session.copy(loading = true)
                                 coroutineScope.launch {
                                     try {
@@ -657,10 +753,12 @@ private fun DisplayRoute(
     campaignEngine: CampaignEngine,
     qrCodeGenerator: QrCodeGenerator,
     operatorPreferences: OperatorPreferences,
+    operatorPreferencesKnown: Boolean,
     donationQrState: QrCampaignUiState?,
     donationAssetVersion: Long,
     screenRetentionShiftEnabled: Boolean,
     onOpenSettings: () -> Unit,
+    background: @Composable () -> Unit,
 ) {
     DisplayKeepAwakeEffect()
     var currentInstant by remember(clock) {
@@ -682,13 +780,16 @@ private fun DisplayRoute(
             campaignEngine = campaignEngine,
             qrCodeGenerator = qrCodeGenerator,
             operatorPreferences = operatorPreferences,
+            operatorPreferencesKnown = operatorPreferencesKnown,
             donationQrState = donationQrState,
             donationAssetVersion = donationAssetVersion,
             screenRetentionShiftEnabled = screenRetentionShiftEnabled,
             onOpenSettings = onOpenSettings,
+            background = background,
         )
         return
     }
+    background()
     DisplayUnavailableScreen(
         localDiagnostic = localDiagnostic,
         bootstrapState = bootstrapState,
@@ -709,10 +810,12 @@ internal fun ConnectedDisplayContent(
     campaignEngine: CampaignEngine,
     qrCodeGenerator: QrCodeGenerator,
     operatorPreferences: OperatorPreferences = OperatorPreferences(),
+    operatorPreferencesKnown: Boolean = true,
     donationQrState: QrCampaignUiState? = null,
     donationAssetVersion: Long = 0L,
     screenRetentionShiftEnabled: Boolean = true,
     onOpenSettings: () -> Unit,
+    background: @Composable () -> Unit = {},
 ) {
     val strings = appStrings()
     val retentionOffset = if (screenRetentionShiftEnabled) {
@@ -720,35 +823,44 @@ internal fun ConnectedDisplayContent(
     } else {
         DpOffset.Zero
     }
-    val engine = remember(operatorPreferences.showIqamahOnSchedule) {
-        PrayerTimeEngine(CountdownPolicy(
-            includeIqamah = operatorPreferences.showIqamahOnSchedule,
-        ))
+    val countdownPolicy = remember(operatorPreferences.showIqamahOnSchedule, operatorPreferencesKnown) {
+        CountdownPolicy(
+            includeIqamah = operatorPreferencesKnown && operatorPreferences.showIqamahOnSchedule,
+            includeJumuah = operatorPreferencesKnown,
+        )
     }
-    val mosqueZone = remember(schedule.timezoneId) { ZoneId.of(schedule.timezoneId) }
+    val engine = remember(countdownPolicy) { PrayerTimeEngine(countdownPolicy) }
+    val mosqueZone = remember(schedule.timezoneId) {
+        try { ZoneId.of(schedule.timezoneId) } catch (_: DateTimeException) { null }
+    }
     val mosqueLocalDate = remember(currentInstant, mosqueZone) {
-        currentInstant.atZone(mosqueZone).toLocalDate()
+        mosqueZone?.let { currentInstant.atZone(it).toLocalDate() }
     }
-    val projectionInstant = remember(mosqueLocalDate, mosqueZone) {
-        mosqueLocalDate.atStartOfDay(mosqueZone).toInstant()
-    }
-    val timeInput = remember(schedule, operatorPreferences.iqamahConfiguration, projectionInstant) {
-        schedule.toTimeEngineInput(operatorPreferences.iqamahConfiguration, projectionInstant)
-    }
-    val validationCode = remember(timeInput) { engine.validate(timeInput) }
-    if (validationCode != null) {
+    val preparation = rememberDisplaySchedulePreparation(
+        DisplaySchedulePreparationRequest(
+            schedule = schedule,
+            iqamahConfiguration = operatorPreferences.iqamahConfiguration,
+            localDate = mosqueLocalDate,
+            preferencesKnown = operatorPreferencesKnown,
+            countdownPolicy = countdownPolicy,
+        ),
+    )
+    if (preparation !is PrayerSchedulePreparation.Ready) {
+        background()
         DisplayUnavailableScreen(
-            localDiagnostic = validationCode,
+            localDiagnostic = (preparation as? PrayerSchedulePreparation.Invalid)?.supportCode,
             bootstrapState = bootstrapState,
+            preparing = preparation == null,
             retentionOffset = retentionOffset,
             onOpenSettings = onOpenSettings,
         )
         return
     }
-    val resolution = remember(timeInput, currentInstant, engine) {
-        engine.resolve(timeInput, currentInstant)
+    val resolution = remember(preparation, currentInstant, engine) {
+        engine.resolve(preparation.schedule, currentInstant)
     }
     if (resolution is PrayerTimeResolution.Unavailable) {
+        background()
         DisplayUnavailableScreen(
             localDiagnostic = resolution.supportCode,
             bootstrapState = bootstrapState,
@@ -758,11 +870,13 @@ internal fun ConnectedDisplayContent(
         return
     }
     val resolvedCampaign = remember(
+        operatorPreferencesKnown,
         schedule.campaigns,
         operatorPreferences.qrConfiguration,
         currentInstant,
         campaignEngine,
     ) {
+        if (!operatorPreferencesKnown) return@remember null
         val operatorCampaign = operatorPreferences.qrConfiguration
             .takeUnless { it.isEmpty }
             ?.toCampaignInput()
@@ -790,7 +904,7 @@ internal fun ConnectedDisplayContent(
     val displayState = schedule.toPrayerDisplayUiState(
         resolution = resolution as PrayerTimeResolution.Available,
         strings = strings,
-        showIqamahOnSchedule = operatorPreferences.showIqamahOnSchedule,
+        showIqamahOnSchedule = operatorPreferencesKnown && operatorPreferences.showIqamahOnSchedule,
         displayIdentity = schedule.toMosqueDisplayIdentity(
             operatorPreferences.mosquePresentationIdentity,
         ),
@@ -810,6 +924,7 @@ internal fun ConnectedDisplayContent(
             onOpenSettings = onOpenSettings,
         )
     } else {
+        background()
         androidx.compose.runtime.CompositionLocalProvider(
             LocalScheduleBlockTransparency provides operatorPreferences.scheduleBlockTransparency,
         ) {
@@ -834,6 +949,7 @@ internal fun ConnectedDisplayContent(
 private fun DisplayUnavailableScreen(
     localDiagnostic: String?,
     bootstrapState: SnapshotBootstrapState,
+    preparing: Boolean = false,
     retentionOffset: DpOffset = DpOffset.Zero,
     onOpenSettings: () -> Unit,
 ) {
@@ -863,6 +979,7 @@ private fun DisplayUnavailableScreen(
             ) {
                 Text(
                     text = when {
+                        preparing -> appString(R.string.schedule_loading)
                         localDiagnostic != null -> appString(R.string.schedule_unavailable)
                         else -> when (bootstrapState) {
                             SnapshotBootstrapState.Pending -> appString(R.string.schedule_loading)
@@ -877,6 +994,7 @@ private fun DisplayUnavailableScreen(
                 )
                 Text(
                     text = when {
+                        preparing -> appString(R.string.validating_local_snapshot)
                         localDiagnostic != null -> appString(R.string.support_code, localDiagnostic)
                         else -> when (bootstrapState) {
                             SnapshotBootstrapState.Pending -> appString(R.string.validating_local_snapshot)

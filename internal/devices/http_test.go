@@ -854,8 +854,8 @@ func TestAdminRegistryWorkflowExplainsAmbiguityAndRequiresExplicitBinding(t *tes
 			Status: registrydomain.AssessmentAmbiguous, Reason: registrydomain.AssessmentReasonSameTierAmbiguous,
 			City: city, Region: region, Date: "2026-08-30",
 			Options: []registrydomain.PolicyOption{
-				{Tier: registrydomain.ResolutionExactCityTimetable, Selectable: true, BlockedReason: registrydomain.OptionEligible, Policy: domain.PrayerPolicy{ID: "policy-operator-choice-first"}},
-				{Tier: registrydomain.ResolutionExactCityTimetable, Selectable: true, BlockedReason: registrydomain.OptionEligible, Policy: domain.PrayerPolicy{ID: policyID}},
+				{Tier: registrydomain.ResolutionExactCityTimetable, Selectable: true, BlockedReason: registrydomain.OptionEligible, Policy: domain.PrayerPolicy{ID: "policy-operator-choice-first", ApprovalID: "approval-operator-choice-first"}},
+				{Tier: registrydomain.ResolutionExactCityTimetable, Selectable: true, BlockedReason: registrydomain.OptionEligible, Policy: domain.PrayerPolicy{ID: policyID, ApprovalID: "approval-operator-choice-second"}},
 			},
 		},
 	}}

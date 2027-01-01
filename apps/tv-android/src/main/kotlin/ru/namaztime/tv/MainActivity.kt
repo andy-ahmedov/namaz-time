@@ -24,6 +24,7 @@ import ru.namaztime.tv.data.snapshot.PilotLocalSnapshotTrust
 import ru.namaztime.tv.data.snapshot.SnapshotActivationGate
 import ru.namaztime.tv.presentation.NamazTvApp
 import ru.namaztime.tv.presentation.DeviceSetupViewModel
+import ru.namaztime.tv.presentation.OperatorPreferencesViewModel
 import ru.namaztime.tv.repository.DataStoreOperatorPreferencesRepository
 import ru.namaztime.tv.repository.RoomPrayerScheduleRepository
 import ru.namaztime.tv.sync.EncryptedDeviceProvisioningStore
@@ -39,11 +40,26 @@ private val Context.operatorPreferencesDataStore by preferencesDataStore(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val preferencesRepository = DataStoreOperatorPreferencesRepository(
-            operatorPreferencesDataStore,
-        )
+        val preferencesDataStore = applicationContext.operatorPreferencesDataStore
+        val preferencesViewModel = ViewModelProvider(
+            this,
+            viewModelFactory {
+                initializer {
+                    OperatorPreferencesViewModel(
+                        DataStoreOperatorPreferencesRepository(preferencesDataStore),
+                    )
+                }
+            },
+        )[OperatorPreferencesViewModel::class.java]
         val database = NamazDatabase.open(applicationContext)
-        val baseScheduleRepository = RoomPrayerScheduleRepository(database.snapshotDao())
+        val pilotLocalVerifier = if (BuildConfig.PILOT_LOCAL_RUNTIME) {
+            PilotLocalSnapshotTrust.verifier(applicationContext)
+        } else {
+            null
+        }
+        val baseScheduleRepository = RoomPrayerScheduleRepository(
+            database.snapshotDao(), pilotLocalVerifier?.selectionTrust(),
+        )
         val setupRuntime = createRuntimeDeviceSetup(
             context = applicationContext,
             transport = HttpUrlConnectionDeviceSyncTransport(),
@@ -61,11 +77,6 @@ class MainActivity : ComponentActivity() {
                 }
             },
         )[DeviceSetupViewModel::class.java]
-        val pilotLocalVerifier = if (BuildConfig.PILOT_LOCAL_RUNTIME) {
-            PilotLocalSnapshotTrust.verifier(applicationContext)
-        } else {
-            null
-        }
         val bootstrapper = if (pilotLocalVerifier != null) {
             BundledSnapshotBootstrapper(
                 selectionGuard = SnapshotSelectionGuard(
@@ -95,7 +106,8 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             NamazTvApp(
-                operatorPreferencesRepository = preferencesRepository,
+                operatorPreferencesRepository = preferencesViewModel.repository,
+                operatorPreferencesController = preferencesViewModel,
                 prayerScheduleRepository = setupRuntime.scheduleRepository,
                 bootstrapState = bootstrapper.state,
                 deviceSetupController = setupViewModel,

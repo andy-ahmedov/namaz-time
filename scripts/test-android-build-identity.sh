@@ -57,4 +57,13 @@ if AAPT="$TMP_DIR/aapt" bash "$ROOT/scripts/android-build-identity-check.sh" \
   exit 1
 fi
 
+# The isolated R8 candidate must retain its own package/variant identity.
+sed -e "s/name='ru.namaztime.tv'/name='ru.namaztime.tv.r8check'/" \
+  -e 's/0.5.0-pilot.1/0.5.0-r8check/g' \
+  -e 's/"pilot"/"r8Check"/g' "$TMP_DIR/aapt" > "$TMP_DIR/aapt-r8"
+chmod +x "$TMP_DIR/aapt-r8"
+AAPT="$TMP_DIR/aapt-r8" bash "$ROOT/scripts/android-build-identity-check.sh" \
+  "$TMP_DIR/app.apk" ru.namaztime.tv.r8check 4 0.5.0-r8check r8Check clean \
+  0123456789abcdef0123456789abcdef01234567 >/dev/null
+
 printf 'test-android-build-identity: PASS\n'

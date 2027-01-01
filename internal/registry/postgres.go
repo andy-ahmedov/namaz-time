@@ -25,7 +25,8 @@ import (
 const PostgresLifecycleAdvisoryLockID int64 = 70149822411036
 
 type PostgresRevisionStore struct {
-	pool *pgxpool.Pool
+	pool        *pgxpool.Pool
+	readerCache verifiedRegistryCache
 }
 
 type CitySearchResult struct {
@@ -329,38 +330,99 @@ type registryQuerier interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-func loadRegistryRevision(ctx context.Context, querier registryQuerier, revisionID string) (RevisionRecord, Dataset, error) {
+// loadRevisionRecord reads only immutable identity metadata. An empty ID reads
+// the active pointer and its identity in one SQL statement on every request.
+func loadRevisionRecord(ctx context.Context, querier registryQuerier, revisionID string) (RevisionRecord, error) {
+	query := `SELECT r.id, r.schema_version, COALESCE(r.parent_revision_id, ''), r.catalog_revision_id,
+	       r.content_sha256, r.created_at, r.created_by, r.reason
+	       FROM registry_revisions r WHERE r.id = $1`
+	args := []any{revisionID}
+	if revisionID == "" {
+		query = `SELECT r.id, r.schema_version, COALESCE(r.parent_revision_id, ''), r.catalog_revision_id,
+		       r.content_sha256, r.created_at, r.created_by, r.reason
+		       FROM registry_active_revision a JOIN registry_revisions r ON r.id = a.revision_id
+		       WHERE a.singleton`
+		args = nil
+	}
 	var record RevisionRecord
-	if err := querier.QueryRow(ctx, `
-		SELECT id, schema_version, COALESCE(parent_revision_id, ''), catalog_revision_id,
-		       content_sha256, created_at, created_by, reason
-		FROM registry_revisions WHERE id = $1`, revisionID).Scan(
+	if err := querier.QueryRow(ctx, query, args...).Scan(
 		&record.ID, &record.SchemaVersion, &record.ParentRevisionID, &record.CatalogRevisionID,
 		&record.ContentSHA256, &record.CreatedAt, &record.CreatedBy, &record.Reason,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return RevisionRecord{}, Dataset{}, ErrRevisionUnavailable
+			return RevisionRecord{}, ErrRevisionUnavailable
 		}
-		return RevisionRecord{}, Dataset{}, fmt.Errorf("load registry revision: %w", err)
+		return RevisionRecord{}, fmt.Errorf("load registry revision metadata: %w", err)
 	}
-	if record.SchemaVersion != RegistrySchemaVersion && record.SchemaVersion != QualifiedRegistrySchemaVersion {
-		return RevisionRecord{}, Dataset{}, fmt.Errorf("%w: stored schema version %d", ErrRevisionInvalid, record.SchemaVersion)
+	if (record.SchemaVersion != RegistrySchemaVersion && record.SchemaVersion != QualifiedRegistrySchemaVersion) ||
+		!validSHA256(record.ContentSHA256) {
+		return RevisionRecord{}, fmt.Errorf("%w: stored revision metadata", ErrRevisionInvalid)
 	}
-	dataset, err := loadRegistryDataset(ctx, querier, revisionID)
+	return record, nil
+}
+
+func loadRegistryRevision(ctx context.Context, querier registryQuerier, revisionID string) (RevisionRecord, Dataset, error) {
+	record, dataset, _, err := loadVerifiedRegistryRevision(ctx, querier, revisionID)
+	return record, dataset, err
+}
+
+func loadVerifiedRegistryRevision(ctx context.Context, querier registryQuerier, revisionID string) (RevisionRecord, Dataset, Registry, error) {
+	record, err := loadRevisionRecord(ctx, querier, revisionID)
 	if err != nil {
-		return RevisionRecord{}, Dataset{}, err
+		return RevisionRecord{}, Dataset{}, Registry{}, err
+	}
+	dataset, err := loadRegistryDataset(ctx, querier, record.ID)
+	if err != nil {
+		return RevisionRecord{}, Dataset{}, Registry{}, err
 	}
 	if err := validateRevisionQualification(record, dataset); err != nil {
-		return RevisionRecord{}, Dataset{}, err
+		return RevisionRecord{}, Dataset{}, Registry{}, err
 	}
-	if _, err := New(dataset); err != nil {
-		return RevisionRecord{}, Dataset{}, fmt.Errorf("%w: stored dataset validation: %v", ErrRevisionInvalid, err)
+	value, err := New(dataset)
+	if err != nil {
+		return RevisionRecord{}, Dataset{}, Registry{}, fmt.Errorf("%w: stored dataset validation: %v", ErrRevisionInvalid, err)
 	}
 	datasetSHA256, err := DatasetSHA256(dataset)
 	if err != nil || datasetSHA256 != record.ContentSHA256 {
-		return RevisionRecord{}, Dataset{}, fmt.Errorf("%w: stored content hash mismatch", ErrRevisionInvalid)
+		return RevisionRecord{}, Dataset{}, Registry{}, fmt.Errorf("%w: stored content hash mismatch", ErrRevisionInvalid)
 	}
-	return record, dataset, nil
+	return record, dataset, value, nil
+}
+
+func (store *PostgresRevisionStore) activeRevisionRecord(ctx context.Context) (RevisionRecord, error) {
+	if store == nil || store.pool == nil {
+		return RevisionRecord{}, ErrRevisionUnavailable
+	}
+	return loadRevisionRecord(ctx, store.pool, "")
+}
+
+func (store *PostgresRevisionStore) readRegistry(ctx context.Context, revisionID string) (RevisionRecord, Registry, error) {
+	if store == nil || store.pool == nil {
+		return RevisionRecord{}, Registry{}, ErrRevisionUnavailable
+	}
+	record, err := loadRevisionRecord(ctx, store.pool, revisionID)
+	if err != nil {
+		return RevisionRecord{}, Registry{}, err
+	}
+	value, err := store.readerCache.get(ctx, record, func(ctx context.Context) (RevisionRecord, Registry, error) {
+		tx, err := store.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		if err != nil {
+			return RevisionRecord{}, Registry{}, fmt.Errorf("read registry: begin: %w", err)
+		}
+		defer rollbackRegistryTx(tx)
+		loaded, _, value, err := loadVerifiedRegistryRevision(ctx, tx, record.ID)
+		if err != nil {
+			return RevisionRecord{}, Registry{}, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return RevisionRecord{}, Registry{}, fmt.Errorf("read registry: commit: %w", err)
+		}
+		return loaded, value, nil
+	})
+	if err != nil {
+		return RevisionRecord{}, Registry{}, err
+	}
+	return record, value, nil
 }
 
 func loadRegistryDataset(ctx context.Context, querier registryQuerier, revisionID string) (Dataset, error) {

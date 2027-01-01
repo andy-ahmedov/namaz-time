@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -75,6 +76,8 @@ const val NEXT_EVENT_CARD_TAG = "next-event-card"
 const val LOCAL_CLOCK_CARD_TAG = "local-clock-card"
 const val PRAYER_LIST_CARD_TAG = "prayer-list-card"
 const val IQAMAH_STRIP_TAG = "iqamah-strip"
+const val IQAMAH_STRIP_COUNTDOWN_TAG = "iqamah-strip-countdown"
+const val IQAMAH_STRIP_EVENT_LABEL_TAG = "iqamah-strip-event-label"
 const val PRAYER_ROW_TEST_TAG_PREFIX = "prayer-row-"
 const val MOSQUE_NAME_TEST_TAG = "mosque-name"
 const val COUNTDOWN_TEST_TAG = "next-prayer-countdown"
@@ -480,27 +483,32 @@ private fun NextEventCard(
                     .fillMaxSize()
                     .testTag(NEXT_EVENT_WATERMARK_TAG),
             )
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier.fillMaxSize(),
             ) {
+                // Recovery warnings reserve space below the display. Keep the
+                // complete countdown visible when that reduces this card's height.
+                val countdownLineHeight = with(LocalDensity.current) { metrics.countdownSize.toDp() } * 1.3f
+                val contentScale = (maxHeight / (metrics.nextCountdownTop + countdownLineHeight + 12.dp))
+                    .coerceAtMost(1f)
                 Text(
                     appString(R.string.next_prayer),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .offset(y = metrics.nextTitleTop)
+                        .offset(y = metrics.nextTitleTop * contentScale)
                         .testTag(NEXT_EVENT_LABEL_TAG),
                     color = colors.accent,
-                    fontSize = metrics.labelSize,
+                    fontSize = metrics.labelSize * contentScale,
                     fontWeight = FontWeight.Normal,
                 )
                 Text(
                     state.nextPrayerLabel,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .offset(y = metrics.nextPrayerTop)
+                        .offset(y = metrics.nextPrayerTop * contentScale)
                         .testTag(NEXT_EVENT_NAME_TAG),
                     color = colors.textPrimary,
-                    fontSize = metrics.nextPrayerSize,
+                    fontSize = metrics.nextPrayerSize * contentScale,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -510,7 +518,7 @@ private fun NextEventCard(
                     tint = colors.accentOutline,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .offset(y = metrics.nextDividerTop)
+                        .offset(y = metrics.nextDividerTop * contentScale)
                         .width(metrics.ornamentDividerWidth)
                         .height(8.dp)
                         .testTag(NEXT_EVENT_DIVIDER_TAG),
@@ -519,14 +527,14 @@ private fun NextEventCard(
                     state.countdown,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .offset(y = metrics.nextCountdownTop)
+                        .offset(y = metrics.nextCountdownTop * contentScale)
                         .width(metrics.countdownWidth)
                         .testTag(COUNTDOWN_TEST_TAG)
                         .semantics {
                             contentDescription = countdownDescription
                         },
                     color = colors.accent,
-                    fontSize = metrics.countdownSize,
+                    fontSize = metrics.countdownSize * contentScale,
                     fontWeight = FontWeight.Light,
                     fontFamily = FontFamily.SansSerif,
                     letterSpacing = 1.2.sp,
@@ -1203,6 +1211,9 @@ private fun IqamahStatusStrip(
                 ) {
                     Text(
                         state.nextEventKindLabel,
+                        // Measure the complete numeric value first; the label
+                        // ellipsizes within the remaining width of this group.
+                        modifier = Modifier.weight(1f, fill = false).testTag(IQAMAH_STRIP_EVENT_LABEL_TAG),
                         color = colors.textSecondary,
                         fontSize = metrics.captionSize,
                         maxLines = 1,
@@ -1210,7 +1221,7 @@ private fun IqamahStatusStrip(
                     )
                     Text(
                         state.countdown,
-                        modifier = Modifier.padding(start = metrics.inlineGap),
+                        modifier = Modifier.padding(start = metrics.inlineGap).testTag(IQAMAH_STRIP_COUNTDOWN_TAG),
                         color = colors.accent,
                         fontSize = metrics.iqamahSize,
                         fontWeight = FontWeight.Normal,

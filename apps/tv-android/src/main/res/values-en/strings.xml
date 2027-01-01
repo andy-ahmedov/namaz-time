@@ -277,4 +277,10 @@
     <string name="qr_insufficient_space">Link is too long for this QR size</string>
     <string name="compact_prayer_schedule">Prayer schedule</string>
     <string name="schedule_block_transparency">Block transparency: %1$d%%</string>
+    <string name="operator_preferences_loading">Loading local settings…</string>
+    <string name="operator_preferences_unavailable">Local settings unavailable</string>
+    <string name="operator_preferences_using_saved">Could not read settings. Using the last saved values.</string>
+    <string name="operator_preferences_adhan_only">Could not read settings. Only adhan times are shown.</string>
+    <string name="operator_preferences_retry">Retry</string>
+    <string name="operator_preferences_back">Back</string>
 </resources>

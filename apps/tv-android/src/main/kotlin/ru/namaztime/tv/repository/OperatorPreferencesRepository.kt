@@ -4,16 +4,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import ru.namaztime.tv.domain.CampaignEngine
 import ru.namaztime.tv.domain.CampaignInput
 import ru.namaztime.tv.domain.CampaignPreview
 import ru.namaztime.tv.domain.QrCodeGenerator
-import java.io.IOException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 data class OperatorPreferences(
@@ -158,13 +155,6 @@ class DataStoreOperatorPreferencesRepository(
     private val dataStore: DataStore<Preferences>,
 ) : OperatorPreferencesRepository {
     override val preferences: Flow<OperatorPreferences> = dataStore.data
-        .catch { error ->
-            if (error is IOException) {
-                emit(emptyPreferences())
-            } else {
-                throw error
-            }
-        }
         .map { values ->
             val donationConfiguration = values.toDonationConfiguration()
                 .takeIf(::isValidDonationConfiguration)

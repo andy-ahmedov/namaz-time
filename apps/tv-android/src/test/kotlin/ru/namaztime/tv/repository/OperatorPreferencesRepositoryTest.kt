@@ -1,19 +1,27 @@
 package ru.namaztime.tv.repository
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -27,6 +35,31 @@ import org.robolectric.annotation.Config
 class OperatorPreferencesRepositoryTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun readFailurePropagatesWithoutPublishingOrWritingDefaultPreferences() = runTest {
+        val expected = IOException("synthetic preference read failure")
+        var writes = 0
+        val store = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow { throw expected }
+
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                writes += 1
+                error("read failure must not reset preferences")
+            }
+        }
+        val values = mutableListOf<OperatorPreferences>()
+
+        try {
+            DataStoreOperatorPreferencesRepository(store).preferences.collect { values += it }
+            fail("expected original read failure")
+        } catch (actual: IOException) {
+            assertSame(expected, actual)
+        }
+
+        assertTrue(values.isEmpty())
+        assertEquals(0, writes)
+    }
 
     @Test
     fun presentationPreferencesPersistWithoutClearingIqamahRules() = runTest {

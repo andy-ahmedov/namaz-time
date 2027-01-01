@@ -3,7 +3,13 @@ package ru.namaztime.tv.presentation
 import android.content.Context
 import android.net.Uri
 import android.view.View
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalView
@@ -30,6 +36,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
 import androidx.tv.material3.MaterialTheme
 import ru.namaztime.tv.repository.OPERATOR_IQAMAH_PRAYER_IDS
 import ru.namaztime.tv.repository.OperatorIqamahConfiguration
@@ -76,6 +83,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -102,7 +110,7 @@ class NamazTvAppUiTest {
     fun compactLightIsRemovedWhenSettingsOpensAndRestoredOnReturn() {
         val preferences = FakeOperatorPreferencesRepository()
         var view: View? = null
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             view = LocalView.current
             NamazTvApp(preferences, FakePrayerScheduleRepository(schedule()),
                 MutableStateFlow(SnapshotBootstrapState.Ready(schedule().snapshotId)),
@@ -110,6 +118,12 @@ class NamazTvAppUiTest {
         }
         fun corner(): Int {
             compose.waitForIdle()
+            // Image decoding is asynchronous; compare loaded pixels, not the
+            // temporary flat placeholder used while the request is pending.
+            compose.waitUntil {
+                compose.onNodeWithTag("$TV_BACKGROUND_STYLE_TAG_PREFIX${TvBackgroundStyle.GOLDEN_DUSK.id}")
+                    .fetchSemanticsNode().config[TvImageLoadedKey]
+            }
             var pixel = 0
             compose.runOnIdle {
                 val root = requireNotNull(view)
@@ -142,7 +156,7 @@ class NamazTvAppUiTest {
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun operatorCanToggleIqamahAndSelectCompactLayoutWithDpad() {
         val preferences = FakeOperatorPreferencesRepository()
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = preferences,
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
@@ -200,7 +214,7 @@ class NamazTvAppUiTest {
             iqamahConfiguration = OperatorIqamahConfiguration(fajrOffsetMinutes = 17),
         ))
         val now = mutableStateOf(Instant.parse("2026-08-19T23:20:00Z"))
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             AppLanguageProvider(preferences.value.languageTag) {
                 NamazTvTheme {
                     ConnectedDisplayContent(
@@ -280,7 +294,7 @@ class NamazTvAppUiTest {
         val preferences = mutableStateOf(OperatorPreferences(
             iqamahConfiguration = OperatorIqamahConfiguration(fajrOffsetMinutes = 17),
         ))
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvTheme {
                 ConnectedDisplayContent(
                     schedule = schedule(), currentInstant = Instant.parse("2026-08-19T23:20:00Z"),
@@ -318,7 +332,7 @@ class NamazTvAppUiTest {
             ),
         )
         val schedule = schedule()
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = preferences,
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule),
@@ -378,7 +392,7 @@ class NamazTvAppUiTest {
             httpsUrl = "https://example.org/donate",
             recipient = "Местная религиозная организация",
         )
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(
                     initialPreferences = OperatorPreferences(
@@ -401,7 +415,7 @@ class NamazTvAppUiTest {
     @OptIn(ExperimentalTestApi::class)
     @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
     fun dpadOpensSettingsAndRestoresDisplayFocusOnExit() {
-        compose.setContent { NamazTvApp(FakeOperatorPreferencesRepository()) }
+        compose.setContentWithImmediateSchedulePreparation { NamazTvApp(FakeOperatorPreferencesRepository()) }
 
         compose.onNodeWithTag(MAIN_DISPLAY_SETTINGS_TAG).assertIsFocused().performKeyInput {
             pressKey(Key.Enter)
@@ -424,7 +438,7 @@ class NamazTvAppUiTest {
     @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
     fun languageActionAppliesEnglishAcrossSettingsAndDisplayState() {
         val preferences = FakeOperatorPreferencesRepository()
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = preferences,
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
@@ -467,7 +481,7 @@ class NamazTvAppUiTest {
     @OptIn(ExperimentalTestApi::class)
     fun screenOnFlagFollowsDisplayNavigationLifecycle() {
         lateinit var hostView: View
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             hostView = LocalView.current
             NamazTvApp(FakeOperatorPreferencesRepository())
         }
@@ -490,7 +504,7 @@ class NamazTvAppUiTest {
     @Test
     @OptIn(ExperimentalTestApi::class)
     fun preferenceWriteFailureDoesNotInterruptDpadNavigation() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(FakeOperatorPreferencesRepository(failWrites = true))
         }
 
@@ -504,7 +518,7 @@ class NamazTvAppUiTest {
 
     @Test
     fun activatedLocalSnapshotReplacesUnavailableDiagnostic() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
@@ -550,7 +564,7 @@ class NamazTvAppUiTest {
             locality = "Ульяновск, ул. Дзержинского, 18А",
             diagnostics = schedule().diagnostics?.copy(dataClassification = "production"),
         )
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(approved),
@@ -577,7 +591,7 @@ class NamazTvAppUiTest {
             diagnostics = schedule().diagnostics?.copy(dataClassification = "production"),
         )
         val preferences = FakeOperatorPreferencesRepository()
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = preferences,
                 prayerScheduleRepository = FakePrayerScheduleRepository(approved),
@@ -628,7 +642,7 @@ class NamazTvAppUiTest {
             locality = "Ульяновск",
             diagnostics = schedule().diagnostics?.copy(dataClassification = "production"),
         )
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(approved),
@@ -717,7 +731,7 @@ class NamazTvAppUiTest {
             override fun backToSearch() = Unit
             override fun resetAfterExit() = Unit
         }
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(approved),
@@ -828,7 +842,7 @@ class NamazTvAppUiTest {
                     ),
             ),
         )
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = preferences,
                 prayerScheduleRepository = repository,
@@ -867,7 +881,7 @@ class NamazTvAppUiTest {
 
     @Test
     fun redesignedDisplayExposesBrandPrayerAndIqamahVisualAnchors() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
@@ -901,7 +915,7 @@ class NamazTvAppUiTest {
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
     fun displayCompositionMatchesTheReferenceProportions() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
@@ -960,7 +974,7 @@ class NamazTvAppUiTest {
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
     fun referenceDecorativeAnchorsRemainVisibleAndSemantic() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(
@@ -1002,7 +1016,7 @@ class NamazTvAppUiTest {
     }
 
     private fun assertWatermarkUsesFullCardCoordinates() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(
@@ -1041,7 +1055,7 @@ class NamazTvAppUiTest {
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
     fun qrCompositionKeepsTheFullEightDigitClockRegion() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(
@@ -1093,7 +1107,7 @@ class NamazTvAppUiTest {
     @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
     fun appearanceCanSwitchThePersistedOfflineImageBackground() {
         val preferences = FakeOperatorPreferencesRepository()
-        compose.setContent { NamazTvApp(preferences) }
+        compose.setContentWithImmediateSchedulePreparation { NamazTvApp(preferences) }
 
         compose.onNodeWithTag("$TV_BACKGROUND_STYLE_TAG_PREFIX${ru.namaztime.tv.repository.DEFAULT_BACKGROUND_STYLE_ID}")
             .assertIsDisplayed()
@@ -1121,7 +1135,7 @@ class NamazTvAppUiTest {
     @OptIn(ExperimentalTestApi::class)
     @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
     fun appearanceShowsBuiltInPreviewsAndCustomPicker() {
-        compose.setContent { NamazTvApp(FakeOperatorPreferencesRepository()) }
+        compose.setContentWithImmediateSchedulePreparation { NamazTvApp(FakeOperatorPreferencesRepository()) }
 
         openSettingsDestination(SettingsDestination.APPEARANCE)
         compose.onNodeWithTag(SETTINGS_BACKGROUND_SELECTED_PREVIEW_TAG).assertIsDisplayed()
@@ -1159,7 +1173,7 @@ class NamazTvAppUiTest {
 
     @Test
     fun missingCustomBackgroundFallsBackToPackagedDefault() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 FakeOperatorPreferencesRepository(
                     initialPreferences = OperatorPreferences(
@@ -1213,7 +1227,7 @@ class NamazTvAppUiTest {
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
     fun activeCampaignMatchesCanonicalMainDisplayAnchors() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(
@@ -1250,7 +1264,7 @@ class NamazTvAppUiTest {
 
     private fun assertActiveCampaignFitsDisplay() {
         val campaign = campaign()
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(
@@ -1290,7 +1304,7 @@ class NamazTvAppUiTest {
                 ),
             ),
         )
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = preferences,
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
@@ -1332,7 +1346,7 @@ class NamazTvAppUiTest {
             startsAt = "2026-08-21T00:00:00Z",
             endsAt = "2026-08-22T00:00:00Z",
         )
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(
@@ -1378,7 +1392,7 @@ class NamazTvAppUiTest {
         val firstRejectedWordCount = (1..OperatorQrTextFitPolicy.MAX_INPUT_CODE_POINTS).first {
             OperatorQrTextFitPolicy.fit("Ж ".repeat(it).trim()) == null
         }
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
@@ -1407,7 +1421,7 @@ class NamazTvAppUiTest {
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
     fun operatorCanEnterQrLinkPurposeAndMessageThenShowThemOnDisplay() {
         val preferences = FakeOperatorPreferencesRepository()
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = preferences,
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
@@ -1463,7 +1477,7 @@ class NamazTvAppUiTest {
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
     fun iqamahSettingsUseOneMinuteStepsAndOneFixedDhuhrJumuahSetting() {
         val preferences = FakeOperatorPreferencesRepository()
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = preferences,
                 prayerScheduleRepository = FakePrayerScheduleRepository(
@@ -1714,6 +1728,214 @@ class NamazTvAppUiTest {
     @Test
     @OptIn(ExperimentalTestApi::class)
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun lateBackgroundSelectionDoesNotImportAfterPreferenceReadFailure() =
+        assertImageCallbackReadGuard(OperatorImageSlot.BACKGROUND, finishStartedImport = false)
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun lateDonationSelectionDoesNotImportAfterPreferenceReadFailure() =
+        assertImageCallbackReadGuard(OperatorImageSlot.DONATION, finishStartedImport = false)
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun completedBackgroundImportDoesNotWritePreferencesAfterReadFailure() =
+        assertImageCallbackReadGuard(OperatorImageSlot.BACKGROUND, finishStartedImport = true)
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun completedDonationImportDoesNotWritePreferencesAfterReadFailure() =
+        assertImageCallbackReadGuard(OperatorImageSlot.DONATION, finishStartedImport = true)
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun lateIqamahSaveDoesNotWriteAfterPreferenceReadFailure() {
+        val initial = OperatorPreferences(
+            lastSettingsDestination = SettingsDestination.IQAMAH.route,
+            iqamahConfiguration = OperatorIqamahConfiguration(fajrOffsetMinutes = 17),
+        )
+        val preferences = FakeOperatorPreferencesRepository(initialPreferences = initial)
+        val readState = MutableStateFlow<OperatorPreferencesReadState>(OperatorPreferencesReadState.Ready(initial))
+        val controller = object : OperatorPreferencesReadController {
+            override val state = readState
+            override fun retryRead() = Unit
+        }
+        compose.setContentWithImmediateSchedulePreparation {
+            NamazTvApp(
+                operatorPreferencesRepository = preferences,
+                prayerScheduleRepository = FakePrayerScheduleRepository(scheduleWithApprovedDhuhr()),
+                bootstrapState = flowOf(SnapshotBootstrapState.Ready(schedule().snapshotId)),
+                clock = fixedClock,
+                tickIntervalMillis = null,
+                operatorPreferencesController = controller,
+            )
+        }
+        openPersistedSettingsDestination(SettingsDestination.IQAMAH)
+        val field = "${SETTINGS_IQAMAH_FIELD_TAG_PREFIX}fajr"
+        compose.onNodeWithTag("$field-increment")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+            .performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithTag("$field-value").assertTextEquals("+18 мин")
+        assertEquals(initial, preferences.currentPreferences)
+        var delayedSave: (() -> Boolean)? = null
+        compose.onNodeWithTag(SETTINGS_IQAMAH_SAVE_TAG)
+            .performSemanticsAction(SemanticsActions.OnClick) { delayedSave = it }
+
+        compose.runOnIdle { readState.value = OperatorPreferencesReadState.ReadError(initial) }
+        compose.onNodeWithTag(OPERATOR_PREFERENCES_RECOVERY_TAG).assertIsDisplayed()
+        compose.runOnIdle { requireNotNull(delayedSave).invoke() }
+        compose.waitForIdle()
+
+        assertEquals(initial, preferences.currentPreferences)
+        compose.onNodeWithTag(OPERATOR_PREFERENCES_RECOVERY_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun lateMediaPermissionResultDoesNotQueryOrImportAfterPreferenceReadFailure() {
+        val initial = OperatorPreferences(lastSettingsDestination = SettingsDestination.APPEARANCE.route)
+        val preferences = FakeOperatorPreferencesRepository(initialPreferences = initial)
+        val readState = MutableStateFlow<OperatorPreferencesReadState>(OperatorPreferencesReadState.Ready(initial))
+        val controller = object : OperatorPreferencesReadController {
+            override val state = readState
+            override fun retryRead() = Unit
+        }
+        var permissionRequestCode: Int? = null
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                assertTrue(contract is ActivityResultContracts.RequestPermission)
+                permissionRequestCode = requestCode
+            }
+        }
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        val environment = object : OperatorImageSelectionEnvironment {
+            override fun capabilities() = OperatorImageSelectionCapabilities(
+                sdkInt = 35,
+                television = true,
+                openDocumentResolvable = false,
+                photoPickerAvailable = false,
+                mediaReadPermissionGranted = false,
+            )
+
+            override fun permissionName(permission: OperatorImageReadPermission) =
+                "synthetic.permission.${permission.name}"
+        }
+        var catalogQueries = 0
+        val catalog = object : OperatorMediaImageCatalog {
+            override suspend fun loadPage(offset: Int, limit: Int): OperatorMediaImagePage {
+                catalogQueries++
+                return FakeOperatorMediaImageCatalog.loadPage(offset, limit)
+            }
+        }
+        val importer = FakeOperatorImageAssetImporter(OperatorImageImportResult.Imported)
+        compose.setContentWithImmediateSchedulePreparation {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                NamazTvApp(
+                    operatorPreferencesRepository = preferences,
+                    prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
+                    bootstrapState = flowOf(SnapshotBootstrapState.Ready(schedule().snapshotId)),
+                    clock = fixedClock,
+                    tickIntervalMillis = null,
+                    imageSelectionEnvironment = environment,
+                    imageAssetImporter = importer,
+                    mediaImageCatalog = catalog,
+                    operatorPreferencesController = controller,
+                )
+            }
+        }
+        openPersistedSettingsDestination(SettingsDestination.APPEARANCE)
+        compose.onNodeWithTag(SETTINGS_CUSTOM_BACKGROUND_PICKER_TAG)
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+            .performKeyInput { pressKey(Key.Enter) }
+        compose.runOnIdle {
+            // Deliver before recomposition clears the pending slot: the callback
+            // must check the controller's current value, not captured UI state.
+            readState.value = OperatorPreferencesReadState.ReadError(initial)
+            assertTrue(registry.dispatchResult(requireNotNull(permissionRequestCode), true))
+        }
+        compose.onNodeWithTag(OPERATOR_PREFERENCES_RECOVERY_TAG).assertIsDisplayed()
+        assertEquals(0, catalogQueries)
+        assertTrue(importer.importedSlots.isEmpty())
+        assertEquals(initial, preferences.currentPreferences)
+        compose.onNodeWithTag(OPERATOR_IMAGE_FEEDBACK_TAG).assertDoesNotExist()
+
+        compose.runOnIdle { readState.value = OperatorPreferencesReadState.Ready(initial) }
+        compose.onNodeWithTag(SETTINGS_CUSTOM_BACKGROUND_PICKER_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(MEDIA_IMAGE_PICKER_TAG).assertDoesNotExist()
+        assertEquals(0, catalogQueries)
+        assertTrue(importer.importedSlots.isEmpty())
+        assertEquals(initial, preferences.currentPreferences)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun assertImageCallbackReadGuard(slot: OperatorImageSlot, finishStartedImport: Boolean) {
+        val destination = if (slot == OperatorImageSlot.BACKGROUND) SettingsDestination.APPEARANCE else SettingsDestination.DONATION
+        val pickerTag = if (slot == OperatorImageSlot.BACKGROUND) SETTINGS_CUSTOM_BACKGROUND_PICKER_TAG else SETTINGS_DONATION_PICKER_TAG
+        val initial = OperatorPreferences(lastSettingsDestination = destination.route)
+        val preferences = FakeOperatorPreferencesRepository(initialPreferences = initial)
+        val readState = MutableStateFlow<OperatorPreferencesReadState>(OperatorPreferencesReadState.Ready(initial))
+        val controller = object : OperatorPreferencesReadController {
+            override val state = readState
+            override fun retryRead() = Unit
+        }
+        val completion = CompletableDeferred<OperatorImageImportResult>()
+        var imports = 0
+        val importer = object : OperatorImageAssetImporter {
+            override suspend fun import(slot: OperatorImageSlot, uri: Uri): OperatorImageImportResult {
+                imports++
+                return completion.await()
+            }
+        }
+        compose.setContentWithImmediateSchedulePreparation {
+            NamazTvApp(
+                operatorPreferencesRepository = preferences,
+                prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
+                bootstrapState = flowOf(SnapshotBootstrapState.Ready(schedule().snapshotId)),
+                clock = fixedClock,
+                tickIntervalMillis = null,
+                imageSelectionEnvironment = FakeOperatorImageSelectionEnvironment,
+                imageAssetImporter = importer,
+                mediaImageCatalog = FakeOperatorMediaImageCatalog,
+                operatorPreferencesController = controller,
+            )
+        }
+        openPersistedSettingsDestination(destination)
+        compose.onNodeWithTag(pickerTag).performSemanticsAction(SemanticsActions.RequestFocus)
+            .performKeyInput { pressKey(Key.Enter) }
+        var delayedSelection: (() -> Boolean)? = null
+        compose.onNodeWithTag("${MEDIA_IMAGE_PICKER_ITEM_TAG_PREFIX}1")
+            .performSemanticsAction(SemanticsActions.OnClick) { delayedSelection = it }
+        if (finishStartedImport) {
+            compose.runOnIdle { requireNotNull(delayedSelection).invoke() }
+            compose.waitForIdle()
+            assertEquals(1, imports)
+        }
+        compose.runOnIdle { readState.value = OperatorPreferencesReadState.ReadError(initial) }
+        compose.onNodeWithTag(OPERATOR_PREFERENCES_RECOVERY_TAG).assertIsDisplayed()
+        compose.runOnIdle {
+            if (finishStartedImport) completion.complete(OperatorImageImportResult.Imported)
+            else requireNotNull(delayedSelection).invoke()
+        }
+        compose.waitForIdle()
+        assertEquals(if (finishStartedImport) 1 else 0, imports)
+        assertEquals(initial, preferences.currentPreferences)
+        compose.onNodeWithTag(OPERATOR_IMAGE_FEEDBACK_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
     fun mediaStoreFallbackImportsBackgroundAndRestoresAppearanceFocus() {
         val preferences = FakeOperatorPreferencesRepository(
             initialPreferences = OperatorPreferences(lastSettingsDestination = "appearance"),
@@ -1826,7 +2048,7 @@ class NamazTvAppUiTest {
     fun retentionCycleMovesOnlySafeForegroundAndPreservesFocus() {
         val currentInstant = mutableStateOf(fixedClock.instant())
         val schedule = schedule()
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvTheme {
                 ConnectedDisplayContent(
                     schedule = schedule,
@@ -1896,7 +2118,7 @@ class NamazTvAppUiTest {
         val currentInstant = mutableStateOf(Instant.parse("2026-08-20T08:00:00Z"))
         val campaignEngine = CampaignEngine()
         val qrCodeGenerator = QrCodeGenerator()
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvTheme {
                 ConnectedDisplayContent(
                     schedule = localSchedule,
@@ -1983,7 +2205,7 @@ class NamazTvAppUiTest {
     @Test
     fun longMixedArabicRussianMosqueNameDoesNotHidePrimaryAction() {
         val mixedName = "المسجد الجامع الثاني — Вторая Соборная мечеть Ульяновска"
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(
@@ -2018,7 +2240,7 @@ class NamazTvAppUiTest {
                 appStringsFor(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.RUSSIAN),
             ).copy(countdown = "—:——:——"),
         )
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             MaterialTheme {
                 MainPrayerDisplay(
                     state = state.value,
@@ -2043,7 +2265,7 @@ class NamazTvAppUiTest {
 
     @Test
     fun corruptBundledSnapshotShowsSafeSupportCodeAndKeepsSettingsReachable() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(null),
@@ -2074,7 +2296,7 @@ class NamazTvAppUiTest {
 
     @Test
     fun mosqueLocalDateOutsideCoverageShowsSafeDiagnosticAndSettings() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
@@ -2096,7 +2318,7 @@ class NamazTvAppUiTest {
 
     @Test
     fun previousSnapshotRecoveryIsVisibleWithoutHidingLocalSchedule() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
@@ -2123,7 +2345,7 @@ class NamazTvAppUiTest {
             }
         }
 
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = corruptRepository,
@@ -2175,7 +2397,7 @@ class NamazTvAppUiTest {
     private fun setIqamahSettingsContent(
         preferences: FakeOperatorPreferencesRepository = FakeOperatorPreferencesRepository(),
     ) {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = preferences,
                 prayerScheduleRepository = FakePrayerScheduleRepository(scheduleWithApprovedDhuhr()),
@@ -2192,7 +2414,7 @@ class NamazTvAppUiTest {
         preferences: FakeOperatorPreferencesRepository,
         importer: FakeOperatorImageAssetImporter,
     ) {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = preferences,
                 prayerScheduleRepository = FakePrayerScheduleRepository(schedule()),
@@ -2229,7 +2451,7 @@ class NamazTvAppUiTest {
         localSchedule: LocalPrayerSchedule = schedule(),
         displayClock: Clock = fixedClock,
     ) {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(localSchedule),
@@ -2286,7 +2508,7 @@ class NamazTvAppUiTest {
     private fun assertEveryRetentionPositionStaysInsideSafeFrame() {
         val currentInstant = mutableStateOf(Instant.parse("2026-08-19T23:00:00Z"))
         val schedule = schedule()
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvTheme {
                 ConnectedDisplayContent(
                     schedule = schedule,
@@ -2338,7 +2560,7 @@ class NamazTvAppUiTest {
     }
 
     private fun assertUnavailableScreenSafeFrame() {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(null),
@@ -2397,7 +2619,7 @@ class NamazTvAppUiTest {
     )
 
     private fun assertCampaignIsSafelyHidden(campaign: LocalCampaign) {
-        compose.setContent {
+        compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
                 prayerScheduleRepository = FakePrayerScheduleRepository(

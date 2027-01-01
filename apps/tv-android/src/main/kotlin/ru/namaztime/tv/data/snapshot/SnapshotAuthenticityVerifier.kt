@@ -6,6 +6,7 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.util.Base64
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -23,18 +24,26 @@ enum class SnapshotAuthenticity {
     AUTHENTICATED,
 }
 
-class VerifiedSnapshot internal constructor(val payload: SnapshotPayload)
+class VerifiedSnapshot internal constructor(
+    val payload: SnapshotPayload,
+    internal val retainedPayloadJson: String,
+)
 
 class SnapshotSelectionTrust internal constructor(
     private val policy: SnapshotTrustPolicy,
+    private val verifier: SnapshotAuthenticityVerifier,
 ) {
     internal fun allows(keyId: String, generatedAt: Instant): Boolean =
         policy.allowsPersistedSnapshot(keyId, generatedAt)
+
+    internal fun verifyRetained(json: String): SnapshotPayload =
+        verifier.verifyAndDecode(json.encodeToByteArray()).payload
 }
 
 class ActivatableSnapshot private constructor(
     val payload: SnapshotPayload,
     val authenticity: SnapshotAuthenticity,
+    internal val retainedPayloadJson: String,
 ) {
     init {
         require(payload.dataClassification == "synthetic" || authenticity == SnapshotAuthenticity.AUTHENTICATED) {
@@ -50,16 +59,20 @@ class ActivatableSnapshot private constructor(
                     code = "bundled_requires_synthetic",
                 )
             }
-            return ActivatableSnapshot(payload, SnapshotAuthenticity.BUNDLED_SYNTHETIC)
+            return ActivatableSnapshot(payload, SnapshotAuthenticity.BUNDLED_SYNTHETIC, Json.encodeToString(payload))
         }
 
         internal fun authenticated(
             bytes: ByteArray,
             verifier: SnapshotAuthenticityVerifier,
-        ): ActivatableSnapshot = ActivatableSnapshot(
-            payload = verifier.verifyAndDecode(bytes).payload,
-            authenticity = SnapshotAuthenticity.AUTHENTICATED,
-        )
+        ): ActivatableSnapshot {
+            val verified = verifier.verifyAndDecode(bytes)
+            return ActivatableSnapshot(
+                payload = verified.payload,
+                authenticity = SnapshotAuthenticity.AUTHENTICATED,
+                retainedPayloadJson = verified.retainedPayloadJson,
+            )
+        }
     }
 }
 
@@ -350,10 +363,10 @@ class SnapshotAuthenticityVerifier private constructor(
         } catch (_: GeneralSecurityException) {
             throw SnapshotAuthenticityException("signature_invalid")
         }
-        return VerifiedSnapshot(SnapshotDecoder.decode(bytes))
+        return VerifiedSnapshot(SnapshotDecoder.decode(bytes), text)
     }
 
-    internal fun selectionTrust(): SnapshotSelectionTrust = SnapshotSelectionTrust(trustPolicy)
+    internal fun selectionTrust(): SnapshotSelectionTrust = SnapshotSelectionTrust(trustPolicy, this)
 }
 
 private fun JsonObject.string(name: String): String = try {
@@ -534,7 +547,7 @@ internal class StrictJsonObjectKeyScanner(
     private fun fail(): Nothing = throw SnapshotAuthenticityException(errorCode)
 }
 
-private fun canonicalPayload(root: JsonObject): ByteArray {
+internal fun canonicalPayload(root: JsonObject): ByteArray {
     if ("integrity" !in root) throw SnapshotAuthenticityException("integrity_missing")
     val output = StringBuilder(root.size * 32)
     appendCanonical(JsonObject(root.filterKeys { it != "integrity" }), output)

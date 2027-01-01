@@ -17,8 +17,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CampaignEntity::class,
         ThemeEntity::class,
         SnapshotSelectionEntity::class,
+        SnapshotDocumentChunkEntity::class,
+        SnapshotDocumentManifestEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class NamazDatabase : RoomDatabase() {
@@ -33,7 +35,7 @@ abstract class NamazDatabase : RoomDatabase() {
                 context.applicationContext,
                 NamazDatabase::class.java,
                 "namaz-time.db",
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
                 .also { instance = it }
         }
@@ -115,5 +117,27 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         }
         indexes.forEach(db::execSQL)
         db.query("PRAGMA foreign_key_check").use { check(it.count == 0) { "Foreign key violation after admission migration" } }
+    }
+}
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Do not bless legacy rows by hashing them. Retained material is added
+        // only after authenticating a matching document, outside this migration.
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS snapshot_document_chunks (
+                snapshotId TEXT NOT NULL, chunkIndex INTEGER NOT NULL, content TEXT NOT NULL,
+                PRIMARY KEY(snapshotId, chunkIndex),
+                FOREIGN KEY(snapshotId) REFERENCES snapshots(snapshotId) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_snapshot_document_chunks_snapshotId ON snapshot_document_chunks (snapshotId)")
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS snapshot_document_manifests (
+                snapshotId TEXT NOT NULL PRIMARY KEY, chunkCount INTEGER NOT NULL,
+                FOREIGN KEY(snapshotId) REFERENCES snapshots(snapshotId) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("INSERT INTO snapshot_document_manifests (snapshotId, chunkCount) SELECT snapshotId, 0 FROM snapshots")
     }
 }

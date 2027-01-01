@@ -142,26 +142,53 @@ the migration baseline. T004 adds strict Android snapshot decoding/domain
 validation, full transactional import and atomic activation. Room schema v2
 adds prayer-day source flags (existing v1 rows initialize them to `[]`), and
 schema v3 retains optional provenance and theme-asset integrity references.
-Explicit v1→v2→v3 migrations preserve snapshots, prayer rows and the active
-pointer while retaining v1 as the rollback baseline. Prayer-day reads always sort by
-mosque-local date; SQLite's unspecified row order is never treated as schedule
-order.
+Explicit v1→v2→v3→v4→v5 migrations preserve snapshots, prayer rows and
+selection pointers. Schema v4 separates legacy approval from public source
+qualification. Schema v5 adds `snapshot_document_manifests` and
+`snapshot_document_chunks`; each snapshot owns its retained admitted JSON,
+atomically imported with all materialized rows. A chunk contains at most 32 Ki
+UTF-16 code units, never splitting a surrogate pair, so the accepted 5 MiB
+snapshot does not become one oversized Android CursorWindow row. Foreign-key
+cascade follows snapshot retention. Prayer-day reads sort by mosque-local date.
 
-The original T004 synthetic example is now test-only. In the explicitly
-offline T022 pilot-local build, first launch reads an immutable approved
-Ulyanovsk 2026 snapshot plus public-only, disjoint local trust bundles from the
-dedicated `pilot` source set, which debug tests also consume. It verifies the
-canonical hash/Ed25519 signature and exact
-trust environment separation before persistence, imports all supported child records in
-one transaction and only then changes the display pointer. A corrupt asset
-leaves Room without an active schedule and exposes a bounded support code.
-When an active selection already exists, startup verifies its local coverage;
-an incomplete active snapshot restores a complete previous selection, while a
-database read failure or no usable snapshot produces a bounded diagnostic.
-Local schedule-flow corruption is also mapped to a bounded UI support code
-instead of escaping the Compose collector. Startup recovery revalidates the
-persisted timezone, provenance/integrity envelope and complete ordered prayer
-coverage before trusting either active or previous selection.
+The original T004 synthetic example is test-only. In the offline T022
+pilot-local build, first launch reads an immutable approved Ulyanovsk 2026
+snapshot plus public-only, disjoint local trust bundles from the dedicated
+`pilot` source set, which debug tests also consume. It verifies canonical
+SHA-256/Ed25519 and trust environment separation before persistence. Import uses
+the retained immutable document, so mutating an exposed decoded collection
+cannot change the admitted rows. A corrupt asset leaves Room without an active
+schedule and exposes a bounded support code.
+
+Startup reauthenticates retained production documents using current trust and
+compares every materialized metadata, prayer, flag, iqamah, Jumu'ah, campaign
+and theme field. Corrupt active content restores only a verified predecessor;
+otherwise selection is cleared with a bounded diagnostic while rows remain
+available for investigation/authenticated reimport. Syntactically valid changed
+minutes are corruption too. Explicit synthetic fixtures get consistency checks,
+not a production-authenticity claim. Repository projections read the complete
+aggregate in one Room transaction and compare the retained document before
+exposing local rows. Production projection also requires injected trust and repeats signature
+verification; a hash-only default repository cannot display production rows.
+All document authentication and projection work runs on a background dispatcher.
+Compose retains the subscription across ordinary recompositions and explicitly
+retries after bootstrap changes state, so startup recovery can replace an early
+corruption diagnostic.
+
+Migration creates a zero-count manifest for pre-v5 rows without inventing a
+content binding. Before displaying a production legacy row, the guard can try
+one bounded reconstruction using the documented publisher ordering and omitted
+defaults. Only the original Ed25519 signature plus exact materialization equality
+can authorize its retention. The packaged pilot format is supported unchanged;
+arbitrary historical array order or explicit empty arrays may be unrecoverable
+without original authenticated bytes. Legacy rows remain absent from repository
+projection while this check runs. Failed candidates never acquire retained
+material. Authenticated reimport can replace an unselected same-ID orphan with
+the same canonical hash atomically; a damaged active record cannot report an
+idempotent success. No schema downgrade/destructive fallback exists: reverting
+the app requires a forward-compatible build or an independently preserved
+pre-upgrade database with its matching app.
+
 The first fixture's ephemeral pilot-local private key was discarded after
 generation. D-015 now permits later offline pilot successors to use a new
 offline Ed25519 key kept outside Git/APK and to ship only its public trust
@@ -205,6 +232,27 @@ dates outside local coverage produce bounded diagnostics. The full time model is
 and again when an immutable local snapshot reaches the display; per-second
 ticks then resolve only from that local state.
 
+A04 separates full validation/preparation from clock resolution. Preparation
+indexes daily rows and exact-date overrides, parses policy ranges once and
+retains immutable resolved daily prayers, Friday sessions, ordered events and
+current-prayer anchors. Prepared state includes the preparing engine's countdown
+policy: changing that policy requires preparation again. Daily lookup and clock
+resolution do not rescan annual rows or parse policy dates. Range-rule/session
+matching still depends on the number of applicable policy records; this is not
+a constant-time claim for arbitrary policies.
+
+The display prepares its local projection and complete time model on
+`Dispatchers.Default`, keyed by schedule content, mosque-local date, iqamah
+configuration, preference knowledge and countdown policy. Same-day ticks reuse
+the result. Today/tomorrow overrides are reprojected at local midnight; no
+signed row changes. A changed key immediately clears obsolete presentation;
+cancelled work cannot publish into its replacement. Pending preparation uses
+the existing loading panel with accessible settings and retains bootstrap
+recovery information. It does not report missing/corrupt data merely because
+preparation is pending. A01's known preference fallback remains applicable;
+unknown preferences prepare only adhan data. Prepared state is ephemeral and
+never persisted or used as evidence of snapshot authenticity.
+
 D-014 makes the coverage boundary normative: last-known-good is not permission
 to extrapolate. It remains visible only while the current mosque-local date is
 covered by its signed daily rows. The first uncovered date produces the safe
@@ -232,10 +280,30 @@ adds a separate device-local custom slot. T043/ADR 0018 makes selection
 capability-gated: Android TV opens the on-demand image-permission MediaStore
 browser directly; other environments try document and Photo Picker first. The app
 validates type, byte size, decoded dimensions and pixel count, normalizes to
-JPEG, and atomically replaces an app-private copy. Composables decode only that
-local copy and fall back to the packaged Golden dusk asset when it is missing
-or corrupt. No content URI, write/all-files permission, startup scan, network
+JPEG, and atomically replaces an app-private copy. The display loader decodes
+that local copy off the main thread at its measured physical target size and
+falls back to the packaged Golden dusk asset when it is missing or corrupt.
+No persisted content URI, write/all-files permission, startup scan, network
 path or schedule mutation is introduced.
+
+A05 retains only the external image request's allowlisted destination/route and
+interaction UUID/cancellation flag in Compose saved state. Each interaction owns a separately
+keyed ActivityResult registration, survives recreation without relaunching and
+accepts its result once. A result delivered while a fresh process reads
+preferences waits in memory; only `Ready` can start import or a media query.
+`ReadError` invalidates the request, including after later recovery. The outstanding
+interaction observes read failures even below `STARTED`, while a system picker
+covers the Activity and normal UI state collection is paused. An already
+launched cancelled request retains only its bounded registration metadata until
+its late result is consumed and discarded; it cannot import or start a new
+selection meanwhile. This avoids leaving an orphaned URI in AndroidX's pending
+result queue. Cancellation,
+denial and launch failure clear it and use the existing slot-specific feedback
+and focus return. An already delivered result is excluded from saved state:
+recreation during deferred delivery/import cancels that work rather than saving
+an external URI, replaying an import or leaving a permanently pending request.
+A new explicit selection can then start. There is no persisted URI grant or
+change to the atomic private-copy importer.
 
 The main display uses an overscan-safe content frame around a dominant local
 next-event card, mosque-local date/clock card, six-row adhan/iqamah table and
@@ -369,6 +437,78 @@ network client. Localized resources cover display, settings, safe errors, QR
 and accessibility text, while mosque/source-provided names remain provenance
 data rather than translated UI copy.
 
+### Operator preference read state (A01)
+
+The preference repository exposes the existing `Flow<OperatorPreferences>` and
+propagates errors; it must not replace an `IOException` with empty preferences.
+A successfully read empty store can resolve to defaults. The retained
+`OperatorPreferencesViewModel` owns a single collector and publishes `Loading`,
+`Ready(value)` or `ReadError(lastKnownGood?)`. Its last-good value is memory-only:
+activity recreation retains it, while process death starts a new read without
+restoring a saved UI copy as trusted configuration. IO failures retry after
+1, 2 and 4 seconds before manual retry is needed; a successful emission resets
+the budget. Retry requests cannot overlap, and cancellation is propagated.
+
+Before the first successful read, both `Loading` and `ReadError(null)` expose
+only verified signed adhan, the mosque-local clock and an adhan-only countdown
+from the first frame. Iqamah, Jumu'ah, QR and donation content are suppressed;
+an absent or invalid signed schedule retains the usual unavailable projection.
+`ReadError(lastKnownGood)` keeps known preferences and continues projecting
+them against the current mosque-local date and clock. Preference-read warnings
+are separate from source qualification, freshness and provenance diagnostics.
+The warning reserves a separate footer band. The standard next-event card
+adapts its text placement to the remaining height so the countdown stays visible.
+
+When preferences are not `Ready`, the D-pad Settings path opens a read-only
+recovery panel with status, retry and Back navigation. Editing, image-import
+starts and setup mutation starts require `Ready`, and late external-picker,
+permission and editor callbacks must recheck it before starting a mutation.
+Recovery performs no persistent reset and changes no schedule, signature or
+database schema. See
+[ADR 0013](docs/adr/0013-device-local-display-overrides-stay-separate-from-signed-snapshots.md)
+for the local-override boundary and
+[the audit](docs/reviews/2026-09-21-repository-reliability-performance-audit.md)
+for the original finding.
+
+### Local image decoding and cache ownership (A03)
+
+`TvLocalImage` requests packaged images or a selected app-private custom slot
+through a `TvImageLoader` shared by the app's `NamazTvTheme` composition. The
+request contains source identity, custom slot generation where applicable, and
+finite positive physical pixel bounds measured by layout. The image composables
+perform no file access or bitmap decoding; their effects load asynchronously and show a
+flat dark placeholder until an image is ready. The asset store and `filesDir`
+are resolved lazily on the IO dispatcher by the first custom request, so loader
+construction and packaged-resource requests do not access that directory.
+A custom slot is read only when selected. Missing/corrupt custom content loads
+the packaged fallback with the same target bounds; a valid custom image does not
+also decode its fallback.
+
+The Android loader reads bounds, then uses the largest power-of-two sample that
+preserves `ContentScale.Crop` coverage in both dimensions. Decoding uses
+ARGB_8888 without drawable-density scaling on an IO dispatcher. A mutex
+serializes decodes and permits concurrent equal requests to reuse one result.
+Its strong LRU cache retains at most 8 MiB of bitmap allocations; at most 32
+additional weak entries permit reuse of images still held by visible consumers,
+including images larger than the strong-cache budget. Eviction releases cache
+ownership without recycling a bitmap another consumer may still render. These
+limits apply to the cache, not the application's total live or peak memory.
+
+Atomic import completion advances the affected slot generation even when a
+later preference write is blocked by a read failure. A newer generation
+invalidates every older cached target for that slot, and an older in-flight
+decode cannot publish or cache its result. A changed request or removed
+consumer cancels its effect; native decoding may finish before observing
+cancellation, but its cancelled result is not published. Loader and generation
+state restart together on composition recreation and require no persisted cache.
+
+The shared path covers display imagery, Appearance and Donation previews, and
+their filmstrips. Normal schedule/settings/setup/diagnostic content retains the
+atmospheric background; valid standalone donation content does not compose a
+hidden schedule backdrop. The separate preference-read warning band has a solid
+background. Image loading does not affect Room, schedule provenance, signed
+snapshots, persistent preference formats or import validation.
+
 ### Production pairing foundation (T011)
 
 T011 introduces the independent production pairing foundation without
@@ -494,6 +634,19 @@ then the same runtime repository verifies the exact migration ledger and reads
 restored identities/current state. Append-only triggers are exercised after
 restore. No API replica may start against the target until these checks and the
 referenced snapshot-artifact inventory pass.
+
+## Immutable registry read reuse
+
+The PostgreSQL policy reader checks current revision metadata on every request
+and retains at most two fully validated, canonical-hash-verified registry values
+per store. Cold content loads use a repeatable-read transaction and are serialized
+with cancellable waiting; cached hits remain independent of an unrelated load.
+Active-pointer changes and rollbacks are observed through fresh metadata, while
+city and region indices avoid repeated catalog scans. No assessment result or
+admission decision is cached. Activation, rollback, signed-reference checks and
+transactional binding requests continue through their full verification paths.
+See [persisted registry read boundaries](PERSISTED_POLICY_REGISTRY.md#verified-registry-reads-a09)
+for concurrency, retained-memory and privileged database-drift limits.
 
 ## Source ingestion pipeline
 

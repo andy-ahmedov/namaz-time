@@ -3,7 +3,6 @@ package ru.namaztime.tv.presentation
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -38,10 +37,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -1014,11 +1010,6 @@ private fun AppearanceBackgroundGallery(
     var focusedIndex by rememberSaveable {
         mutableStateOf(choices.indexOf(selectedStyleId).coerceAtLeast(0))
     }
-    val customImage = rememberOperatorImageBitmap(
-        slot = OperatorImageSlot.BACKGROUND,
-        assetVersion = customAssetVersion,
-    )
-
     LaunchedEffect(focusedIndex) {
         listState.animateScrollToItem(focusedIndex)
     }
@@ -1047,23 +1038,13 @@ private fun AppearanceBackgroundGallery(
                     ),
             ) {
                 val selectedStyle = TvBackgroundStyle.entries.firstOrNull { it.id == selectedStyleId }
-                if (selectedStyleId == CUSTOM_BACKGROUND_STYLE_ID && customImage != null) {
-                    Image(
-                        painter = BitmapPainter(customImage),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(
-                            (selectedStyle ?: TvBackgroundStyle.entries.first()).drawableRes,
-                        ),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                TvLocalImage(
+                    resourceId = (selectedStyle ?: TvBackgroundStyle.entries.first()).drawableRes,
+                    slot = OperatorImageSlot.BACKGROUND,
+                    assetVersion = customAssetVersion,
+                    customEnabled = selectedStyleId == CUSTOM_BACKGROUND_STYLE_ID,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1130,10 +1111,9 @@ private fun AppearanceBackgroundGallery(
                             shape = RoundedCornerShape(9.dp),
                         ),
                 ) {
-                    Image(
-                        painter = painterResource(style.drawableRes),
+                    TvLocalImage(
+                        resourceId = style.drawableRes,
                         contentDescription = appString(style.labelRes),
-                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
                     )
                 }

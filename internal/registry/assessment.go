@@ -82,14 +82,16 @@ func (r Registry) Assess(request ResolveRequest) (PolicyAssessment, error) {
 	if parsed, err := time.Parse(time.DateOnly, request.Date); err != nil || parsed.Format(time.DateOnly) != request.Date {
 		return PolicyAssessment{}, ErrInvalidResolveRequest
 	}
-	city, ok := findByID(r.cities, request.CityID, func(item domain.City) string { return item.ID })
+	cityPosition, ok := r.cityIndex[request.CityID]
 	if !ok {
 		return PolicyAssessment{}, ErrPolicyUnavailable
 	}
-	region, ok := findByID(r.regions, city.RegionID, func(item domain.Region) string { return item.ID })
+	city := r.cities[cityPosition]
+	regionPosition, ok := r.regionIndex[city.RegionID]
 	if !ok {
 		return PolicyAssessment{}, ErrPolicyUnavailable
 	}
+	region := r.regions[regionPosition]
 	assessment := PolicyAssessment{
 		City: cloneCity(city), Region: region, Date: request.Date,
 		Options: []PolicyOption{},

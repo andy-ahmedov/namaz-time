@@ -42,6 +42,34 @@ class DeviceScheduleChoiceClientTest {
     }
 
     @Test
+    fun qualifiedOnlyStagedV2KeepsEveryChoiceWithoutAdvertisingLegacyRequests() = runTest {
+        val response = qualifiedChoiceSetResponse(revisionState = "staged")
+        val transport = ChoiceRecordingTransport(SyncHttpResponse(200, emptyMap(), response.encodeToByteArray()))
+        val result = client(transport).loadScheduleChoices(CITY_ID, LocalDate.parse("2026-09-08"))
+
+        assertTrue("qualified staged response rejected: $result", result is DeviceSetupResult.Success<*>)
+        val set = (result as DeviceSetupResult.Success).value
+        assertEquals(2, set.choices.size)
+        assertTrue(set.selectionRequired)
+        assertFalse(set.requestAllowed)
+        assertTrue(set.choices.all { it.selectable && !it.executable && !it.requestable && !it.activationAllowed })
+        assertTrue(set.choices.all { it.approvalId == null && it.qualification != null })
+        assertEquals(listOf("GET"), transport.requests.map { it.method })
+    }
+
+    @Test
+    fun qualifiedOnlyV2RejectsUnsupportedLegacyRequestActionInStagedAndActiveSets() = runTest {
+        listOf("staged", "active").forEach { revisionState ->
+            val root = Json.parseToJsonElement(qualifiedChoiceSetResponse(revisionState)).jsonObject
+            val response = JsonObject(root + ("allowed_actions" to JsonArray(listOf(JsonPrimitive("request_selection")))))
+            val result = client(ChoiceRecordingTransport(SyncHttpResponse(200, emptyMap(), response.toString().encodeToByteArray())))
+                .loadScheduleChoices(CITY_ID, LocalDate.parse("2026-09-08"))
+
+            assertEquals(revisionState, DeviceSetupResult.Failure("setup_response_invalid", false), result)
+        }
+    }
+
+    @Test
     fun mixedActiveV2PreservesExecutableLegacyAndPublicChoicesWithoutAutoSelection() = runTest {
         val transport = ChoiceRecordingTransport(SyncHttpResponse(200, emptyMap(), mixedActiveChoiceSetResponse().toString().encodeToByteArray()))
         val result = client(transport).loadScheduleChoices(CITY_ID, LocalDate.parse("2026-09-08"))
@@ -91,7 +119,7 @@ class DeviceScheduleChoiceClientTest {
     }
 
     @Test
-    fun mixedStagedV2RemainsNonExecutableAndRequiresExplicitReviewRequest() = runTest {
+    fun mixedStagedV2AllowsExplicitReviewRequestsOnlyForLegacyChoice() = runTest {
         val active = mixedActiveChoiceSetResponse()
         val staged = JsonObject(active + mapOf(
             "revision_state" to JsonPrimitive("staged"),
@@ -105,7 +133,25 @@ class DeviceScheduleChoiceClientTest {
         assertTrue("mixed staged response rejected: $result", result is DeviceSetupResult.Success<*>)
         val set = (result as DeviceSetupResult.Success).value
         assertTrue(set.selectionRequired && set.requestAllowed)
-        assertTrue(set.choices.all { !it.executable && it.requestable && !it.activationAllowed })
+        assertTrue(set.choices.all { it.selectable && !it.executable && !it.activationAllowed })
+        assertFalse(set.choices.single { it.qualification != null }.requestable)
+        assertTrue(set.choices.single { it.approvalId != null }.requestable)
+    }
+
+    @Test
+    fun stagedLegacyChoicesStillRequireTheLegacyRequestActionInV1AndV2() = runTest {
+        listOf(1, 2).forEach { version ->
+            val root = Json.parseToJsonElement(choiceSetResponse(1)).jsonObject
+            val response = JsonObject(root + mapOf(
+                "schema_version" to JsonPrimitive("device-city-schedule-choices/v$version"),
+                "revision" to JsonObject(root.getValue("revision").jsonObject + ("schema_version" to JsonPrimitive(version))),
+                "allowed_actions" to JsonArray(emptyList()),
+            ))
+            val result = client(ChoiceRecordingTransport(SyncHttpResponse(200, emptyMap(), response.toString().encodeToByteArray())))
+                .loadScheduleChoices(CITY_ID, SETUP_DATE)
+
+            assertEquals("v$version", DeviceSetupResult.Failure("setup_response_invalid", false), result)
+        }
     }
 
     private fun mixedActiveChoiceSetResponse(): JsonObject {
@@ -137,13 +183,13 @@ class DeviceScheduleChoiceClientTest {
         }
     }
 
-    private fun qualifiedChoiceSetResponse(): String {
+    private fun qualifiedChoiceSetResponse(revisionState: String = "active"): String {
         val root = Json.parseToJsonElement(choiceSetResponse(2)).jsonObject.toMutableMap()
         root["schema_version"] = JsonPrimitive("device-city-schedule-choices/v2")
         root["revision"] = JsonObject(root.getValue("revision").jsonObject + mapOf(
             "schema_version" to JsonPrimitive(2), "catalog_revision_id" to JsonPrimitive("catalog-synthetic-v1"),
         ))
-        root["revision_state"] = JsonPrimitive("active")
+        root["revision_state"] = JsonPrimitive(revisionState)
         root["date"] = JsonPrimitive("2026-09-08")
         root["allowed_actions"] = JsonArray(emptyList())
         root["city"] = JsonObject(root.getValue("city").jsonObject + ("timezone" to JsonPrimitive("Europe/Moscow")))
@@ -158,7 +204,7 @@ class DeviceScheduleChoiceClientTest {
             )).withQualificationHash()
             choice.remove("approval_id")
             choice["qualification"] = q
-            choice["executable"] = JsonPrimitive(true)
+            choice["executable"] = JsonPrimitive(revisionState == "active")
             choice["effective"] = q.getValue("coverage")
             choice["authorities"] = JsonArray(listOf(q.getValue("authority")))
             choice["source"] = JsonObject(choice.getValue("source").jsonObject + mapOf(

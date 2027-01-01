@@ -116,6 +116,14 @@ val buildDirty = configuredBuildDirty ?: repositoryDirty
 
 fun buildConfigString(value: String): String = "\"$value\""
 
+// Release/pilot remain opt-in until the intended signed artifact passes runtime
+// acceptance. The test-only variant defaults to full optimization.
+val requestedR8 = providers.gradleProperty("namaztimeR8").orNull?.let { value ->
+    require(value == "true" || value == "false") { "namaztimeR8 must be true or false" }
+    value.toBoolean()
+}
+val releaseR8 = requestedR8 ?: false
+
 // Operational bundles are generated outside Git. No property means no local
 // catalog assets at all, even after a prior configured build in this workspace.
 val localSetupBundlePath = providers.gradleProperty("namaztimeLocalSetupBundle").orNull
@@ -209,6 +217,7 @@ android {
 
         buildConfigField("String", "BUILD_COMMIT", buildConfigString(buildCommit))
         buildConfigField("boolean", "BUILD_DIRTY", buildDirty.toString())
+        buildConfigField("boolean", "R8_ENABLED", "false")
         manifestPlaceholders["namaztimeBuildCommit"] = buildCommit
         manifestPlaceholders["namaztimeBuildState"] = if (buildDirty) "dirty" else "clean"
 
@@ -237,7 +246,9 @@ android {
         }
         release {
             versionNameSuffix = "-remote.$remoteSequence"
-            isMinifyEnabled = false
+            isMinifyEnabled = releaseR8
+            isShrinkResources = releaseR8
+            buildConfigField("boolean", "R8_ENABLED", releaseR8.toString())
             buildConfigField("boolean", "PILOT_LOCAL_RUNTIME", "false")
             buildConfigField("String", "BUILD_VARIANT", buildConfigString("release"))
             manifestPlaceholders["namaztimeBuildVariant"] = "release"
@@ -254,10 +265,29 @@ android {
             manifestPlaceholders["namaztimeBuildVariant"] = "pilot"
             signingConfig = signingConfigs.findByName("pilot")
         }
+        // An isolated, test-only APK, never a publishable pilot replacement.
+        create("r8Check") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".r8check"
+            versionNameSuffix = "-r8check"
+            isDebuggable = false
+            isMinifyEnabled = requestedR8 ?: true
+            isShrinkResources = requestedR8 ?: true
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "R8_ENABLED", (requestedR8 ?: true).toString())
+            buildConfigField("boolean", "PILOT_LOCAL_RUNTIME", "true")
+            buildConfigField("String", "BUILD_VARIANT", buildConfigString("r8Check"))
+            manifestPlaceholders["namaztimeBuildVariant"] = "r8Check"
+            matchingFallbacks += "release"
+        }
     }
 
     sourceSets {
         getByName("debug").assets.directories.add("src/pilot/assets")
+        getByName("r8Check") {
+            assets.directories.add("src/pilot/assets")
+            kotlin.srcDir("src/pilot/kotlin")
+        }
         if (localSetupBundleDirectory != null) {
             getByName("debug").assets.directories.add(localSetupGeneratedAssets.get().asFile.path)
         }

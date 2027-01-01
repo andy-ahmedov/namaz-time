@@ -24,11 +24,12 @@ func TestDeviceSetupManagerDiscoversEveryConfiguredChoiceAndRecordsExplicitPropo
 	assessment := syntheticDeviceSetupAssessment(mosqueID, cityID, revisionID, 8)
 	registryBackend := &recordingDeviceSetupRegistry{assessment: assessment}
 	repository := &recordingDeviceSetupRepository{}
+	now := time.Date(2026, 8, 30, 12, 0, 0, 123456789, time.UTC)
 	manager, err := NewDeviceSetupManager(DeviceSetupManagerConfig{
 		Registry:         registryBackend,
 		Repository:       repository,
 		SetupRevisionIDs: map[string]string{mosqueID: revisionID},
-		Now:              func() time.Time { return time.Date(2026, 8, 30, 12, 0, 0, 0, time.UTC) },
+		Now:              func() time.Time { return now },
 	})
 	if err != nil {
 		t.Fatalf("NewDeviceSetupManager() error = %v", err)
@@ -71,7 +72,7 @@ func TestDeviceSetupManagerDiscoversEveryConfiguredChoiceAndRecordsExplicitPropo
 		created.CityID != cityID || created.PolicyID != selected.PolicyID ||
 		created.ChoiceID != selected.ID || created.Origin != DeviceBindingOriginLocalTVOperator ||
 		created.InteractionID != "interaction-tv-selection-0001" ||
-		created.RequestedAt != time.Date(2026, 8, 30, 12, 0, 0, 0, time.UTC) {
+		created.RequestedAt != now {
 		t.Fatalf("RequestScheduleChoice() = %#v", created)
 	}
 	if repository.creates != 1 || repository.last.DeviceID != deviceID ||
@@ -79,12 +80,20 @@ func TestDeviceSetupManagerDiscoversEveryConfiguredChoiceAndRecordsExplicitPropo
 		t.Fatalf("persisted proposal = %#v; creates=%d", repository.last, repository.creates)
 	}
 
+	now = now.Add(3 * time.Minute)
 	retried, err := manager.RequestScheduleChoice(t.Context(), principal, DeviceScheduleChoiceCommand{
 		CityID: cityID, ChoiceID: selected.ID, Date: "2026-08-30",
 		InteractionID: "interaction-tv-selection-0001",
 	})
 	if err != nil || retried != created || repository.creates != 2 {
 		t.Fatalf("idempotent RequestScheduleChoice() = %#v, %v; creates=%d", retried, err, repository.creates)
+	}
+	_, err = manager.RequestScheduleChoice(t.Context(), principal, DeviceScheduleChoiceCommand{
+		CityID: cityID, ChoiceID: choices.Choices[0].ID, Date: "2026-08-30",
+		InteractionID: "interaction-tv-selection-0001",
+	})
+	if !errors.Is(err, ErrDeviceSetupConflict) || repository.last != created {
+		t.Fatalf("changed selection = %v; retained request = %#v", err, repository.last)
 	}
 }
 
@@ -137,6 +146,97 @@ func TestDeviceSetupManagerFailsClosedForImplicitOrActiveSelection(t *testing.T)
 	}
 	if repository.creates != 0 {
 		t.Fatal("active or implicit selection created a staged binding request")
+	}
+}
+
+func TestDeviceSetupManagerValidatesPersistedRetryResult(t *testing.T) {
+	t.Parallel()
+
+	const (
+		mosqueID = "mosque-device-setup-result"
+		deviceID = "device-setup-result"
+		cityID   = "city-device-setup-result"
+	)
+	now := time.Date(2026, 8, 30, 12, 0, 0, 123456789, time.UTC)
+	for _, test := range []struct {
+		name  string
+		alter func(*DeviceRegistryBindingRequest)
+		valid bool
+	}{
+		{"database microseconds", func(result *DeviceRegistryBindingRequest) {
+			result.RequestedAt = result.RequestedAt.Truncate(time.Microsecond)
+		}, true},
+		{"first accepted timestamp", func(result *DeviceRegistryBindingRequest) {
+			result.RequestedAt = result.RequestedAt.Add(-time.Minute)
+		}, true},
+		{"clock moved backwards after acceptance", func(result *DeviceRegistryBindingRequest) {
+			result.RequestedAt = result.RequestedAt.Add(time.Minute)
+		}, true},
+		{"missing timestamp", func(result *DeviceRegistryBindingRequest) {
+			result.RequestedAt = time.Time{}
+		}, false},
+		{"non UTC timestamp", func(result *DeviceRegistryBindingRequest) {
+			result.RequestedAt = result.RequestedAt.In(time.FixedZone("mosque", 3*60*60))
+		}, false},
+		{"another device", func(result *DeviceRegistryBindingRequest) {
+			result.DeviceID = "device-setup-result-other"
+		}, false},
+		{"another mosque", func(result *DeviceRegistryBindingRequest) {
+			result.MosqueID = "mosque-device-setup-result-other"
+		}, false},
+		{"another interaction", func(result *DeviceRegistryBindingRequest) {
+			result.InteractionID = "interaction-device-setup-other"
+		}, false},
+		{"different date", func(result *DeviceRegistryBindingRequest) {
+			result.Date = "2026-08-31"
+		}, false},
+		{"different selection digest", func(result *DeviceRegistryBindingRequest) {
+			result.SelectionSHA256 = strings.Repeat("a", 64)
+		}, false},
+		{"non pending status", func(result *DeviceRegistryBindingRequest) {
+			result.Status = "approved"
+		}, false},
+		{"different origin", func(result *DeviceRegistryBindingRequest) {
+			result.Origin = "admin"
+		}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			backend := &recordingDeviceSetupRegistry{
+				assessment: syntheticDeviceSetupAssessment(mosqueID, cityID, "revision-device-setup-result", 1),
+			}
+			manager, err := NewDeviceSetupManager(DeviceSetupManagerConfig{
+				Registry: backend,
+				Repository: deviceSetupRepositoryFunc(func(request DeviceRegistryBindingRequest) (DeviceRegistryBindingRequest, error) {
+					test.alter(&request)
+					return request, nil
+				}),
+				Now: func() time.Time { return now },
+			})
+			if err != nil {
+				t.Fatalf("NewDeviceSetupManager() error = %v", err)
+			}
+			principal := DevicePrincipal{
+				DeviceID: deviceID,
+				Mosque:   MosqueIdentity{ID: mosqueID, Name: "Synthetic result mosque", Timezone: "Europe/Moscow"},
+			}
+			choices, err := manager.ScheduleChoices(t.Context(), principal, cityID, "2026-08-30")
+			if err != nil || len(choices.Choices) != 1 {
+				t.Fatalf("ScheduleChoices() = %#v, %v", choices, err)
+			}
+			result, err := manager.RequestScheduleChoice(t.Context(), principal, DeviceScheduleChoiceCommand{
+				CityID: cityID, ChoiceID: choices.Choices[0].ID, Date: "2026-08-30",
+				InteractionID: "interaction-device-setup-result",
+			})
+			if test.valid {
+				expected := DeviceRegistryBindingRequest{RequestedAt: now}
+				test.alter(&expected)
+				if err != nil || result.RequestedAt != expected.RequestedAt {
+					t.Fatalf("valid persisted timestamp = %v, %v; want %v", result.RequestedAt, err, expected.RequestedAt)
+				}
+			} else if err == nil || result != (DeviceRegistryBindingRequest{}) {
+				t.Fatalf("invalid repository result accepted: %#v, %v", result, err)
+			}
+		})
 	}
 }
 
@@ -200,6 +300,15 @@ func (backend *recordingDeviceSetupRegistry) AssessRevision(
 type recordingDeviceSetupRepository struct {
 	creates int
 	last    DeviceRegistryBindingRequest
+}
+
+type deviceSetupRepositoryFunc func(DeviceRegistryBindingRequest) (DeviceRegistryBindingRequest, error)
+
+func (repository deviceSetupRepositoryFunc) CreateDeviceRegistryBindingRequest(
+	_ context.Context,
+	request DeviceRegistryBindingRequest,
+) (DeviceRegistryBindingRequest, error) {
+	return repository(request)
 }
 
 func (repository *recordingDeviceSetupRepository) CreateDeviceRegistryBindingRequest(

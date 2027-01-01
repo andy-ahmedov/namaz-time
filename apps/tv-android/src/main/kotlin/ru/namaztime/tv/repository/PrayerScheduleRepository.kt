@@ -1,7 +1,10 @@
 package ru.namaztime.tv.repository
 
 import ru.namaztime.tv.data.local.SnapshotDao
-import ru.namaztime.tv.data.local.persistedSourceQualification
+import ru.namaztime.tv.data.local.IqamahRuleEntity
+import ru.namaztime.tv.data.local.checkedRetainedPayload
+import ru.namaztime.tv.data.local.isLegacyWithoutDocument
+import ru.namaztime.tv.data.snapshot.SnapshotSelectionTrust
 import ru.namaztime.tv.data.snapshot.SnapshotFormatValidation
 import ru.namaztime.tv.domain.IqamahDateOverrideInput
 import ru.namaztime.tv.domain.CampaignInput
@@ -12,10 +15,9 @@ import ru.namaztime.tv.domain.PrayerScheduleInput
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -282,125 +284,128 @@ object EmptyPrayerScheduleRepository : PrayerScheduleRepository {
 
 class RoomPrayerScheduleRepository(
     private val dao: SnapshotDao,
+    private val productionTrust: SnapshotSelectionTrust? = null,
 ) : PrayerScheduleRepository {
-    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeActiveSchedule(): Flow<LocalPrayerSchedule?> =
-        dao.observeActiveSnapshot().flatMapLatest { snapshot ->
-            if (snapshot == null) {
-                flowOf(null)
+        dao.observeActiveMaterialization().map { materialization ->
+            if (materialization == null || materialization.isLegacyWithoutDocument()) {
+                // Startup may still be authenticating a legacy reconstruction.
+                // No legacy rows reach display before its atomic backfill.
+                null
             } else {
-                combine(
-                    dao.observePrayerDays(snapshot.snapshotId),
-                    dao.observeIqamahRules(snapshot.snapshotId),
-                    dao.observeIqamahOverrides(snapshot.snapshotId),
-                    dao.observeJumuahSessions(snapshot.snapshotId),
-                    dao.observeCampaigns(snapshot.snapshotId),
-                ) { days, rules, overrides, sessions, campaigns ->
-                    val qualification = try {
-                        persistedSourceQualification(snapshot, days, rules.isNotEmpty() || overrides.isNotEmpty() || sessions.isNotEmpty())
-                    } catch (_: IllegalArgumentException) {
-                        throw CorruptLocalSnapshotException("invalid_source_qualification")
+                val snapshot = materialization.snapshot
+                val days = materialization.prayerDays.sortedBy { it.localDate }
+                val rules = materialization.iqamahRules.sortedWith(compareByDescending<IqamahRuleEntity> { it.priority }.thenBy { it.ruleId })
+                val overrides = materialization.iqamahOverrides.sortedWith(compareBy({ it.localDate }, { it.prayer }))
+                val sessions = materialization.jumuahSessions.sortedWith(compareBy({ it.validFrom }, { it.salahTime }, { it.sessionId }))
+                val campaigns = materialization.campaigns.sortedWith(compareBy({ it.startsAt }, { it.campaignId }))
+                val qualification = try {
+                    require(snapshot.dataClassification != "production" || productionTrust != null) {
+                        "production_trust_required"
                     }
-                    LocalPrayerSchedule(
-                        snapshotId = snapshot.snapshotId,
-                        mosqueId = snapshot.mosqueId,
-                        mosqueName = snapshot.mosqueName,
-                        locality = snapshot.locality,
-                        timezoneId = snapshot.timezoneId,
-                        sourceKind = snapshot.sourceKind,
-                        authorityName = snapshot.authorityName,
-                        countryCode = snapshot.countryCode,
-                        region = snapshot.region,
-                        sourceId = snapshot.sourceId,
-                        authorityBranch = snapshot.authorityBranch,
-                        geographicScope = snapshot.geographicScope,
-                        canonicalUrl = snapshot.canonicalUrl,
-                        retrievedAt = snapshot.retrievedAt,
-                        sourceEffectiveFrom = snapshot.sourceEffectiveFrom,
-                        sourceEffectiveTo = snapshot.sourceEffectiveTo,
-                        licenseReference = snapshot.licenseReference,
-                        attribution = snapshot.attribution,
-                        coverageFrom = snapshot.coverageFrom,
-                        coverageTo = snapshot.coverageTo,
-                        diagnostics = LocalSnapshotDiagnostics(
-                            dataClassification = snapshot.dataClassification,
-                            generatedAt = snapshot.generatedAt,
-                            rawSha256 = snapshot.rawSha256,
-                            parserVersion = snapshot.parserVersion,
-                            approvalId = snapshot.approvalId,
-                            approvalStatus = snapshot.approvalStatus,
-                            approvedBy = snapshot.approvedBy,
-                            approvedAt = snapshot.approvedAt,
-                            approvalScope = snapshot.approvalScope,
-                            qualification = qualification?.let { q ->
-                                LocalQualificationDiagnostics(q.qualificationId, q.sha256, q.state, q.decisionSystem,
-                                    q.qualifiedAt, q.freshThrough, q.scope.id, q.catalogRevision)
-                            },
-                            signingKeyId = snapshot.signingKeyId,
-                            canonicalSha256 = snapshot.canonicalSha256,
-                        ),
-                        days = days.map { day ->
-                            LocalPrayerDay(
-                                localDate = day.localDate,
-                                fajr = day.fajr,
-                                sunrise = day.sunrise,
-                                dhuhr = day.dhuhr,
-                                asr = day.asr,
-                                maghrib = day.maghrib,
-                                isha = day.isha,
-                                flags = decodePrayerDayFlags(day.flagsJson),
-                            )
-                        },
-                        iqamahRules = rules.map { rule ->
-                            LocalIqamahRule(
-                                id = rule.ruleId,
-                                prayer = rule.prayer,
-                                validFrom = rule.validFrom,
-                                validTo = rule.validTo,
-                                weekdaysMask = rule.weekdaysMask,
-                                priority = rule.priority,
-                                mode = rule.mode,
-                                fixedTime = rule.fixedTime,
-                                offsetMinutes = rule.offsetMinutes,
-                                reason = rule.reason,
-                            )
-                        },
-                        iqamahDateOverrides = overrides.map { override ->
-                            LocalIqamahDateOverride(
-                                localDate = override.localDate,
-                                prayer = override.prayer,
-                                mode = override.mode,
-                                fixedTime = override.fixedTime,
-                                offsetMinutes = override.offsetMinutes,
-                                reason = override.reason,
-                            )
-                        },
-                        jumuahSessions = sessions.map { session ->
-                            LocalJumuahSession(
-                                id = session.sessionId,
-                                label = session.label,
-                                khutbahTime = session.khutbahTime,
-                                salahTime = session.salahTime,
-                                validFrom = session.validFrom,
-                                validTo = session.validTo,
-                            )
-                        },
-                        campaigns = campaigns.map { campaign ->
-                            LocalCampaign(
-                                id = campaign.campaignId,
-                                kind = campaign.kind,
-                                httpsUrl = campaign.httpsUrl,
-                                title = campaign.title,
-                                subtitle = campaign.subtitle,
-                                startsAt = campaign.startsAt,
-                                endsAt = campaign.endsAt,
-                                placement = campaign.placement,
-                            )
-                        },
-                    )
+                    materialization.checkedRetainedPayload(productionTrust).source.qualification
+                } catch (_: IllegalArgumentException) {
+                    throw CorruptLocalSnapshotException("invalid_snapshot_content")
                 }
+                LocalPrayerSchedule(
+                    snapshotId = snapshot.snapshotId,
+                    mosqueId = snapshot.mosqueId,
+                    mosqueName = snapshot.mosqueName,
+                    locality = snapshot.locality,
+                    timezoneId = snapshot.timezoneId,
+                    sourceKind = snapshot.sourceKind,
+                    authorityName = snapshot.authorityName,
+                    countryCode = snapshot.countryCode,
+                    region = snapshot.region,
+                    sourceId = snapshot.sourceId,
+                    authorityBranch = snapshot.authorityBranch,
+                    geographicScope = snapshot.geographicScope,
+                    canonicalUrl = snapshot.canonicalUrl,
+                    retrievedAt = snapshot.retrievedAt,
+                    sourceEffectiveFrom = snapshot.sourceEffectiveFrom,
+                    sourceEffectiveTo = snapshot.sourceEffectiveTo,
+                    licenseReference = snapshot.licenseReference,
+                    attribution = snapshot.attribution,
+                    coverageFrom = snapshot.coverageFrom,
+                    coverageTo = snapshot.coverageTo,
+                    diagnostics = LocalSnapshotDiagnostics(
+                        dataClassification = snapshot.dataClassification,
+                        generatedAt = snapshot.generatedAt,
+                        rawSha256 = snapshot.rawSha256,
+                        parserVersion = snapshot.parserVersion,
+                        approvalId = snapshot.approvalId,
+                        approvalStatus = snapshot.approvalStatus,
+                        approvedBy = snapshot.approvedBy,
+                        approvedAt = snapshot.approvedAt,
+                        approvalScope = snapshot.approvalScope,
+                        qualification = qualification?.let { q ->
+                            LocalQualificationDiagnostics(q.qualificationId, q.sha256, q.state, q.decisionSystem,
+                                q.qualifiedAt, q.freshThrough, q.scope.id, q.catalogRevision)
+                        },
+                        signingKeyId = snapshot.signingKeyId,
+                        canonicalSha256 = snapshot.canonicalSha256,
+                    ),
+                    days = days.map { day ->
+                        LocalPrayerDay(
+                            localDate = day.localDate,
+                            fajr = day.fajr,
+                            sunrise = day.sunrise,
+                            dhuhr = day.dhuhr,
+                            asr = day.asr,
+                            maghrib = day.maghrib,
+                            isha = day.isha,
+                            flags = decodePrayerDayFlags(day.flagsJson),
+                        )
+                    },
+                    iqamahRules = rules.map { rule ->
+                        LocalIqamahRule(
+                            id = rule.ruleId,
+                            prayer = rule.prayer,
+                            validFrom = rule.validFrom,
+                            validTo = rule.validTo,
+                            weekdaysMask = rule.weekdaysMask,
+                            priority = rule.priority,
+                            mode = rule.mode,
+                            fixedTime = rule.fixedTime,
+                            offsetMinutes = rule.offsetMinutes,
+                            reason = rule.reason,
+                        )
+                    },
+                    iqamahDateOverrides = overrides.map { override ->
+                        LocalIqamahDateOverride(
+                            localDate = override.localDate,
+                            prayer = override.prayer,
+                            mode = override.mode,
+                            fixedTime = override.fixedTime,
+                            offsetMinutes = override.offsetMinutes,
+                            reason = override.reason,
+                        )
+                    },
+                    jumuahSessions = sessions.map { session ->
+                        LocalJumuahSession(
+                            id = session.sessionId,
+                            label = session.label,
+                            khutbahTime = session.khutbahTime,
+                            salahTime = session.salahTime,
+                            validFrom = session.validFrom,
+                            validTo = session.validTo,
+                        )
+                    },
+                    campaigns = campaigns.map { campaign ->
+                        LocalCampaign(
+                            id = campaign.campaignId,
+                            kind = campaign.kind,
+                            httpsUrl = campaign.httpsUrl,
+                            title = campaign.title,
+                            subtitle = campaign.subtitle,
+                            startsAt = campaign.startsAt,
+                            endsAt = campaign.endsAt,
+                            placement = campaign.placement,
+                        )
+                    },
+                )
             }
-        }
+        }.flowOn(Dispatchers.Default)
 }
 
 private fun decodePrayerDayFlags(value: String): List<String> {

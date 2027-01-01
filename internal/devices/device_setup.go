@@ -171,8 +171,7 @@ func (manager *DeviceSetupManager) RequestScheduleChoice(
 			break
 		}
 	}
-	if selected == nil || !selected.Selectable || selected.Executable ||
-		selected.BlockedReason != registry.OptionEligible {
+	if selected == nil || !canRequestLegacyScheduleChoice(*selected) {
 		return DeviceRegistryBindingRequest{}, ErrDeviceSetupNotRequestable
 	}
 	selectionDigest := sha256.Sum256([]byte(strings.Join([]string{
@@ -212,14 +211,20 @@ func (manager *DeviceSetupManager) RequestScheduleChoice(
 }
 
 func validDeviceRegistryBindingResult(result, expected DeviceRegistryBindingRequest) bool {
-	return result.ID == expected.ID && result.RevisionID == expected.RevisionID &&
-		result.CityID == expected.CityID && result.PolicyID == expected.PolicyID &&
-		result.ChoiceID == expected.ChoiceID && result.MosqueID == expected.MosqueID &&
-		result.DeviceID == expected.DeviceID && result.Date == expected.Date &&
-		result.Tier == expected.Tier && result.Status == RegistryBindingPendingReview &&
-		result.SelectionSHA256 == expected.SelectionSHA256 &&
-		result.Origin == DeviceBindingOriginLocalTVOperator &&
-		result.InteractionID == expected.InteractionID && result.RequestedAt == expected.RequestedAt
+	return sameDeviceRegistryBindingRequest(result, expected) &&
+		!result.RequestedAt.IsZero() && result.RequestedAt.Location() == time.UTC
+}
+
+// RequestedAt records the first accepted submission, not the time of each retry.
+// AuditID is internal metadata and is not persisted in the request projection.
+func sameDeviceRegistryBindingRequest(left, right DeviceRegistryBindingRequest) bool {
+	return left.ID == right.ID && left.RevisionID == right.RevisionID &&
+		left.CityID == right.CityID && left.PolicyID == right.PolicyID &&
+		left.ChoiceID == right.ChoiceID && left.MosqueID == right.MosqueID &&
+		left.DeviceID == right.DeviceID && left.Date == right.Date &&
+		left.Tier == right.Tier && left.Status == right.Status &&
+		left.SelectionSHA256 == right.SelectionSHA256 && left.Origin == right.Origin &&
+		left.InteractionID == right.InteractionID
 }
 
 func validSetupQuery(query string) bool {

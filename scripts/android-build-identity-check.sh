@@ -64,7 +64,7 @@ extract_metadata() {
 [[ "$EXPECTED_VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || fail "expected version code is invalid"
 [[ "$EXPECTED_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] ||
   fail "expected version name is invalid"
-[[ "$EXPECTED_BUILD_VARIANT" =~ ^(debug|release|pilot)$ ]] || fail "expected build variant is invalid"
+[[ "$EXPECTED_BUILD_VARIANT" =~ ^(debug|release|pilot|r8Check)$ ]] || fail "expected build variant is invalid"
 [[ "$EXPECTED_BUILD_STATE" =~ ^(clean|dirty)$ ]] || fail "expected build state is invalid"
 [[ "$EXPECTED_BUILD_COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "expected build commit is invalid"
 

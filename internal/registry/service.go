@@ -345,8 +345,7 @@ func (service *PersistentService) ActiveRevision(ctx context.Context) (RevisionR
 	if service == nil || service.store == nil {
 		return RevisionRecord{}, ErrRevisionUnavailable
 	}
-	record, _, err := service.store.Active(ctx)
-	return record, err
+	return activeRevisionRecord(ctx, service.store)
 }
 
 func (service *PersistentService) SearchCities(ctx context.Context, query string) ([]CitySearchResult, error) {
@@ -383,13 +382,9 @@ func (service *PersistentService) Resolve(ctx context.Context, request ResolveRe
 	if service == nil || service.store == nil {
 		return Resolution{}, ErrRevisionUnavailable
 	}
-	_, dataset, err := service.store.Active(ctx)
+	_, active, err := readRegistry(ctx, service.store, "")
 	if err != nil {
 		return Resolution{}, err
-	}
-	active, err := New(dataset)
-	if err != nil {
-		return Resolution{}, fmt.Errorf("load executable registry: %w", err)
 	}
 	return active.Resolve(request)
 }

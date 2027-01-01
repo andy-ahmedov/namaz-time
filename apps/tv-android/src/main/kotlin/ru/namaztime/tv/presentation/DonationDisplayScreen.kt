@@ -2,7 +2,6 @@ package ru.namaztime.tv.presentation
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -34,10 +33,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -157,20 +153,14 @@ internal fun DonationDisplayScreen(
 ) {
     val settingsRequester = remember { FocusRequester() }
     val style = DonationImageStyle.fromId(configuration.imageStyleId)
-    val customImage = rememberOperatorImageBitmap(
-        slot = OperatorImageSlot.DONATION,
-        assetVersion = customAssetVersion,
-        enabled = configuration.imageStyleId == CUSTOM_DONATION_IMAGE_STYLE_ID,
-    )
-    val painter = customImage?.let(::BitmapPainter) ?: painterResource(style.drawableRes)
-
     BoxWithConstraints(modifier = modifier.fillMaxSize().testTag(DONATION_DISPLAY_TAG)) {
         val scale = minOf(maxWidth.value / REFERENCE_WIDTH_DP, maxHeight.value / REFERENCE_HEIGHT_DP)
         val metrics = DonationDisplayMetrics(scale)
-        Image(
-            painter = painter,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        TvLocalImage(
+            resourceId = style.drawableRes,
+            slot = OperatorImageSlot.DONATION,
+            assetVersion = customAssetVersion,
+            customEnabled = configuration.imageStyleId == CUSTOM_DONATION_IMAGE_STYLE_ID,
             modifier = Modifier.fillMaxSize().testTag(DONATION_DISPLAY_IMAGE_TAG),
         )
         Box(Modifier.fillMaxSize().background(DONATION_BACKGROUND_SCRIM))

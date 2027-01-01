@@ -58,7 +58,7 @@ class PilotLocalBootstrapTest {
             SnapshotBootstrapState.Ready(PILOT_LOCAL_SNAPSHOT_ID),
             bootstrapper.state.value,
         )
-        val schedule = RoomPrayerScheduleRepository(database.snapshotDao())
+        val schedule = RoomPrayerScheduleRepository(database.snapshotDao(), verifier.selectionTrust())
             .observeActiveSchedule()
             .first { it != null }!!
         assertEquals("Вторая Соборная мечеть Ульяновска", schedule.mosqueName)
@@ -114,7 +114,7 @@ class PilotLocalBootstrapTest {
         SnapshotImporter(database).importAndActivate(
             SnapshotActivationGate.authenticated(bytes, verifier),
         )
-        val schedule = RoomPrayerScheduleRepository(database.snapshotDao())
+        val schedule = RoomPrayerScheduleRepository(database.snapshotDao(), verifier.selectionTrust())
             .observeActiveSchedule()
             .first { it != null }!!
         val engine = PrayerTimeEngine()

@@ -54,7 +54,7 @@ class QualifiedSnapshotPersistenceTest {
         val reopened = open()
         assertEquals(SnapshotSelectionResolution.Active(input.payload.snapshotId), SnapshotSelectionGuard(reopened, verifier.selectionTrust()).resolve())
         assertEquals(30, reopened.snapshotDao().countPrayerDays(input.payload.snapshotId))
-        val schedule = requireNotNull(RoomPrayerScheduleRepository(reopened.snapshotDao()).observeActiveSchedule().first())
+        val schedule = requireNotNull(RoomPrayerScheduleRepository(reopened.snapshotDao(), verifier.selectionTrust()).observeActiveSchedule().first())
         assertEquals(input.payload.source.qualification?.qualificationId, schedule.diagnostics?.qualification?.qualificationId)
         assertEquals(null, schedule.diagnostics?.approvalId)
         assertEquals(null, schedule.diagnostics?.approvedBy)
@@ -97,11 +97,11 @@ class QualifiedSnapshotPersistenceTest {
         )
         changes.forEach { changed ->
             db.updateMetadataForTest(changed)
-            val error = runCatching { RoomPrayerScheduleRepository(db.snapshotDao()).observeActiveSchedule().first() }.exceptionOrNull()
+            val error = runCatching { RoomPrayerScheduleRepository(db.snapshotDao(), verifier.selectionTrust()).observeActiveSchedule().first() }.exceptionOrNull()
             assertTrue("must reject ${changed.snapshotId}", error is CorruptLocalSnapshotException)
         }
         db.updateMetadataForTest(original)
-        assertEquals(input.payload.snapshotId, RoomPrayerScheduleRepository(db.snapshotDao()).observeActiveSchedule().first()?.snapshotId)
+        assertEquals(input.payload.snapshotId, RoomPrayerScheduleRepository(db.snapshotDao(), verifier.selectionTrust()).observeActiveSchedule().first()?.snapshotId)
     }
 
     @Test

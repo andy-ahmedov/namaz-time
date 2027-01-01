@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: docs-check format format-check lint lint-go lint-android security-go secret-scan test test-skills test-go test-go-race test-contracts test-research test-android-unit test-android-build-identity test-android-all test-postgres test-postgres-restore test-android-t045-emulator build-android-pilot verify-android-pilot
+.PHONY: docs-check format format-check lint lint-go lint-android security-go secret-scan test test-portable test-skills test-go test-go-race test-contracts test-research test-android-unit test-android-build-identity test-android-all test-postgres test-postgres-restore test-android-t045-emulator build-android-pilot verify-android-pilot
 
 GO_FILES := $(shell find cmd internal -type f -name '*.go' 2>/dev/null)
 GRADLE_FLAGS ?= --no-daemon --no-build-cache
@@ -42,11 +42,14 @@ secret-scan:
 lint-android:
 	./gradlew $(GRADLE_FLAGS) :apps:tv-android:lintDebug
 
-test: docs-check test-skills test-go test-contracts test-research test-android-unit test-android-build-identity
+test: test-portable test-go test-android-unit
+
+# Shared by local tests and CI; requires Go/Python, no Android SDK or private inputs.
+test-portable: docs-check test-skills test-contracts test-research test-android-build-identity test-android-r8-tools
 
 test-skills:
 	python3 -B scripts/test_skill_package.py
-	PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s .agents/skills/ui-ux-pro-max/scripts/tests
+	PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -v -s .agents/skills/ui-ux-pro-max/scripts/tests
 
 test-go:
 	go test ./...
@@ -66,8 +69,8 @@ test-contracts:
 	go test ./internal/domain -run 'Test(SyntheticSnapshotMatchesJSONSchemaAndDomain|InvalidSnapshotFixturesFailDeterministically|ProviderKindsMatchJSONSchemas|DomainAcceptsJSONSchemaDateTimeVariants|DomainRejectsJSONSchemaInvalidLeapSecond|ConditionalProvenanceRejectedBySchemaAndDomain)'
 
 test-research:
-	python3 -m unittest discover -s research/tools -p 'test_*.py'
-	python3 -B -m unittest discover -s research/t049 -p 'test_*.py'
+	python3 -B -m unittest discover -v -s research/tools -p 'test_*.py'
+	python3 -B -m unittest discover -v -s research/t049 -p 'test_*.py'
 
 test-android-unit:
 	./gradlew $(GRADLE_FLAGS) :apps:tv-android:testDebugUnitTest
@@ -76,13 +79,24 @@ test-android-unit:
 test-android-build-identity:
 	bash ./scripts/test-android-build-identity.sh
 
+.PHONY: test-android-r8-tools test-android-r8
+test-android-r8-tools:
+	python3 -B scripts/test_android_r8_artifact_report.py
+
+# Explicit paired artifact evaluation; creates new evidence, never installs APKs.
+test-android-r8:
+	test -n "$(R8_EVIDENCE_OUTPUT)"
+	GRADLE_FLAGS="$(GRADLE_FLAGS)" bash ./scripts/test-android-r8.sh "$(R8_EVIDENCE_OUTPUT)"
+
 test-android-all:
 	./gradlew $(GRADLE_FLAGS) --dependency-verification=strict \
 		:apps:tv-android:testDebugUnitTest \
 		:apps:tv-android:lintDebug \
 		:apps:tv-android:lintRelease \
+		:apps:tv-android:lintR8Check \
 		:apps:tv-android:assembleDebug \
-		:apps:tv-android:assembleRelease
+		:apps:tv-android:assembleRelease \
+		:apps:tv-android:assembleR8Check
 	@set -Eeuo pipefail; \
 	build_commit="$$(git rev-parse HEAD)"; \
 	build_state="$$(if test -z "$$(git status --porcelain)"; then echo clean; else echo dirty; fi)"; \
@@ -91,7 +105,10 @@ test-android-all:
 		ru.namaztime.tv.debug $(ANDROID_VERSION_CODE) $(ANDROID_DEBUG_VERSION) debug "$$build_state" "$$build_commit"; \
 	bash ./scripts/android-build-identity-check.sh \
 		apps/tv-android/build/outputs/apk/release/tv-android-release-unsigned.apk \
-		ru.namaztime.tv $(ANDROID_VERSION_CODE) $(ANDROID_REMOTE_VERSION) release "$$build_state" "$$build_commit"
+		ru.namaztime.tv $(ANDROID_VERSION_CODE) $(ANDROID_REMOTE_VERSION) release "$$build_state" "$$build_commit"; \
+	bash ./scripts/android-build-identity-check.sh \
+		apps/tv-android/build/outputs/apk/r8Check/tv-android-r8Check.apk \
+		ru.namaztime.tv.r8check $(ANDROID_VERSION_CODE) $(ANDROID_VERSION_NAME)-r8check r8Check "$$build_state" "$$build_commit"
 	git diff --exit-code -- apps/tv-android/schemas
 
 build-android-pilot:

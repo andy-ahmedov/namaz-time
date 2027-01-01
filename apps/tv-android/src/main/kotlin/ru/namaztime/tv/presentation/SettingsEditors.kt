@@ -2,7 +2,6 @@ package ru.namaztime.tv.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,15 +33,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.selected
@@ -190,11 +186,6 @@ internal fun DonationSettingsEditor(
     var focusedIndex by remember {
         mutableStateOf(choices.indexOf(configuration.imageStyleId).coerceAtLeast(0))
     }
-    val customImage = rememberOperatorImageBitmap(
-        slot = OperatorImageSlot.DONATION,
-        assetVersion = customAssetVersion,
-    )
-
     LaunchedEffect(focusedIndex) {
         listState.animateScrollToItem(focusedIndex)
     }
@@ -335,23 +326,13 @@ internal fun DonationSettingsEditor(
                 val selectedStyle = DonationImageStyle.entries.firstOrNull {
                     it.id == configuration.imageStyleId
                 }
-                if (configuration.imageStyleId == CUSTOM_DONATION_IMAGE_STYLE_ID && customImage != null) {
-                    Image(
-                        painter = BitmapPainter(customImage),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(
-                            (selectedStyle ?: DonationImageStyle.MOSQUE).drawableRes,
-                        ),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                TvLocalImage(
+                    resourceId = (selectedStyle ?: DonationImageStyle.MOSQUE).drawableRes,
+                    slot = OperatorImageSlot.DONATION,
+                    assetVersion = customAssetVersion,
+                    customEnabled = configuration.imageStyleId == CUSTOM_DONATION_IMAGE_STYLE_ID,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -413,10 +394,9 @@ internal fun DonationSettingsEditor(
                                 RoundedCornerShape(8.dp),
                             ),
                     ) {
-                        Image(
-                            painter = painterResource(style.drawableRes),
+                        TvLocalImage(
+                            resourceId = style.drawableRes,
                             contentDescription = appString(style.labelRes),
-                            contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(7.dp)),
                         )
                     }

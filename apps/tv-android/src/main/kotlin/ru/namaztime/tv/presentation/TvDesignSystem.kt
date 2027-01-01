@@ -1,6 +1,5 @@
 package ru.namaztime.tv.presentation
 
-import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -17,11 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -31,13 +25,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -59,12 +52,9 @@ import ru.namaztime.tv.repository.DESERT_DAWN_BACKGROUND_STYLE_ID
 import ru.namaztime.tv.repository.EMERALD_MOSQUE_BACKGROUND_STYLE_ID
 import ru.namaztime.tv.repository.LUMINOUS_DUSK_BACKGROUND_STYLE_ID
 import ru.namaztime.tv.repository.NIGHT_MINARET_BACKGROUND_STYLE_ID
-import ru.namaztime.tv.repository.OperatorImageAssetStore
 import ru.namaztime.tv.repository.OperatorImageSlot
 import ru.namaztime.tv.repository.WAL_5_BACKGROUND_STYLE_ID
 import ru.namaztime.tv.repository.WINTER_TWILIGHT_BACKGROUND_STYLE_ID
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 const val TV_ATMOSPHERIC_BACKGROUND_TAG = "tv-atmospheric-background"
 const val TV_BACKGROUND_STYLE_TAG_PREFIX = "tv-background-style-"
@@ -277,7 +267,10 @@ internal object NamazTvTheme {
 
 @Composable
 internal fun NamazTvTheme(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalTvColors provides DarkTvColors) {
+    // A fresh theme/app composition owns the cache, so recreation cannot reuse
+    // an old custom-image generation after the local counters restart at zero.
+    val imageLoader = rememberTvImageLoader()
+    CompositionLocalProvider(LocalTvColors provides DarkTvColors, LocalTvImageLoader provides imageLoader) {
         MaterialTheme(
             colorScheme = DarkTvMaterialColorScheme,
             shapes = TvMaterialShapes,
@@ -320,20 +313,23 @@ internal fun TvAtmosphericBackground(
 ) {
     val style = TvBackgroundStyle.fromId(styleId)
     val colors = NamazTvTheme.colors
-    val customImage = rememberOperatorImageBitmap(
-        slot = OperatorImageSlot.BACKGROUND,
-        assetVersion = customAssetVersion,
-        enabled = styleId == CUSTOM_BACKGROUND_STYLE_ID,
-    )
-    val customAvailable = styleId == CUSTOM_BACKGROUND_STYLE_ID && customImage != null
-    val renderedStyleId = if (customAvailable) CUSTOM_BACKGROUND_STYLE_ID else style.id
-    val painter = customImage?.let(::BitmapPainter) ?: painterResource(style.drawableRes)
-    Box(modifier = modifier.fillMaxSize().testTag(TV_ATMOSPHERIC_BACKGROUND_TAG)) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize().testTag(TV_ATMOSPHERIC_BACKGROUND_TAG)) {
+        val image = rememberTvImage(
+            resourceId = style.drawableRes,
+            widthPx = constraints.maxWidth,
+            heightPx = constraints.maxHeight,
+            slot = OperatorImageSlot.BACKGROUND,
+            assetVersion = customAssetVersion,
+            customEnabled = styleId == CUSTOM_BACKGROUND_STYLE_ID,
+        )
+        val customAvailable = image?.fromCustom == true
+        val renderedStyleId = if (customAvailable) CUSTOM_BACKGROUND_STYLE_ID else style.id
         Image(
-            painter = painter,
+            painter = image?.bitmap?.let(::BitmapPainter) ?: ColorPainter(colors.backgroundBottom),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().testTag("$TV_BACKGROUND_STYLE_TAG_PREFIX$renderedStyleId"),
+            modifier = Modifier.fillMaxSize().testTag("$TV_BACKGROUND_STYLE_TAG_PREFIX$renderedStyleId")
+                .semantics { this[TvImageLoadedKey] = image != null },
         )
         Box(
             Modifier
@@ -353,31 +349,6 @@ internal fun TvAtmosphericBackground(
             )))
         }
     }
-}
-
-@Composable
-internal fun rememberOperatorImageBitmap(
-    slot: OperatorImageSlot,
-    assetVersion: Long = 0L,
-    enabled: Boolean = true,
-): androidx.compose.ui.graphics.ImageBitmap? {
-    val context = LocalContext.current
-    var image by remember(slot, assetVersion, enabled) {
-        mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
-    }
-    LaunchedEffect(slot, assetVersion, enabled) {
-        image = if (enabled) {
-            withContext(Dispatchers.IO) {
-                OperatorImageAssetStore(context.filesDir)
-                    .resolve(slot)
-                    ?.let { BitmapFactory.decodeFile(it.path) }
-                    ?.asImageBitmap()
-            }
-        } else {
-            null
-        }
-    }
-    return image
 }
 
 @Composable

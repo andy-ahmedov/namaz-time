@@ -722,7 +722,7 @@ func (s *Service) handleDeviceCityScheduleChoices(writer http.ResponseWriter, re
 		schemaVersion = "device-city-schedule-choices/v2"
 	}
 	actions := []string{}
-	if projected.RevisionState == registry.RevisionStateStaged && len(choices) > 0 {
+	if hasRequestableLegacyChoices(projected) {
 		actions = append(actions, "request_selection")
 	}
 	writeJSON(writer, http.StatusOK, deviceCityScheduleChoicesResponse{
@@ -966,7 +966,7 @@ func (s *Service) handleAdminCityScheduleChoices(writer http.ResponseWriter, req
 		choices = []registry.CityScheduleChoice{}
 	}
 	actions := []string{}
-	if projected.RevisionState == registry.RevisionStateStaged && len(choices) > 0 {
+	if hasRequestableLegacyChoices(projected) {
 		actions = append(actions, "request_binding")
 	}
 	schemaVersion := "city-schedule-choices/v1"
@@ -1024,7 +1024,7 @@ func (s *Service) handleAdminPrayerPolicyOptions(writer http.ResponseWriter, req
 	actions := []string{}
 	if assessment.State == registry.RevisionStateStaged {
 		for _, option := range options {
-			if option.Selectable {
+			if canRequestLegacyPolicyOption(option) {
 				actions = append(actions, "request_binding")
 				break
 			}

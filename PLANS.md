@@ -4,6 +4,495 @@ This is the living execution plan. Update statuses, evidence and decisions after
 
 Status values: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`.
 
+## R8 release/pilot evaluation (A08) — 2026-09-22
+
+Status: IN_PROGRESS.
+
+PROPOSAL: build comparable unoptimized/optimized release artifacts, inspect the
+actual R8 configuration and library consumer rules, and exercise serialization,
+signed snapshot verification, Room persistence/reopen, WorkManager reflection
+and resource retention in an isolated test-only minified application. Keep
+debug, unsigned release and signed-pilot acceptance separate. Measure APK size
+and controlled emulator startup/steady-state behavior where the installed
+toolchain permits. Preserve the clean-tree/pinned-key pilot publication gate;
+do not install over an existing device or use/change the production key.
+
+Do not change release/pilot defaults until the evidence supports doing so.
+Retain mapping/configuration/measurement artifacts outside Git and document
+unmeasured physical-TV behavior and rollback impact. No schema, prayer-time
+semantics, trust anchors or network/provider behavior is to change.
+
+### A08 resume checkpoint (2026-09-22, active work)
+
+Latest checkpoint: the first r8Check compile failed on Kotlin source routing
+(`java.srcDir` is unsupported for Kotlin under built-in AGP 9) and Room `.use`
+(`NamazDatabase` is not AutoCloseable). Both are corrected (`kotlin.srcDir`,
+explicit finally/close). `make test-android-r8
+R8_EVIDENCE_OUTPUT=/tmp/namaztime-a08-paired-artifacts` is now RUNNING in exec
+session 67607; baseline r8Check Kotlin/Java compilation passed. Check
+`/tmp/namaztime-a08-paired-build.log` and the output directory's build logs
+before starting another Gradle process. New build/archive script:
+`scripts/test-android-r8.sh`; Make also runs the artifact-tool tests in portable
+CI and compiles/lints r8Check in `test-android-all`. New identity positive case
+and ten artifact-report tests PASS. Agent `a04_review` is implementing the
+separate opt-in runtime script/tests (has not installed an APK); coordinate via
+followup/send_message before running it. No runtime APK result exists yet.
+
+User explicitly requested a durable continuation point in case the session
+limit is reached. Continue A08 from this checkpoint; preserve the entire
+inherited dirty tree. No commit/push/pilot signing/deployment is authorized.
+
+- `r8-analyzer` skill read. AGP 9.3.2 uses R8 9.3.16. Native merged consumer
+  rules cover Room/WorkManager/serialization/DataStore/Tink; no custom keep or
+  warning suppression was added. Native config analyzer HTML needs a CDN JS
+  library, so no quantitative analyzer UI result is claimed.
+- Build config now has strict `-PnamaztimeR8=true|false`; release/pilot default
+  remains false. Separate `r8Check` variant defaults true, nondebuggable,
+  test-only, debug-signed, application ID `ru.namaztime.tv.r8check`, pilot-local
+  assets/factory. `BuildConfig.R8_ENABLED` records the choice. Existing pilot
+  clean-tree/signing gates remain intact. Identity checker accepts `r8Check`;
+  its new positive regression still needs adding.
+- Initial unsigned release builds PASS. Before: 27,552,434 bytes at
+  `/tmp/namaztime-a08-initial-4lb9s6dv/release-unoptimized.apk`; after: 5,855,248
+  bytes at `/tmp/namaztime-a08-first-r8-jmr0660p/release-optimized.apk`.
+  First R8 mapping/configuration/resources/native analyzer artifacts are
+  archived beside the optimized APK in `mapping/`. Logs:
+  `/tmp/namaztime-a08-release-before.log`, `/tmp/namaztime-a08-release-r8.log`.
+  Repeat comparison against final identical build inputs before final claims.
+- Agent `a02_integrity_tests` completed variant-only
+  `src/r8Check/kotlin/ru/namaztime/tv/r8check/R8AcceptanceActivity.kt` and manifest.
+  It still needs compiling/running. Five exact checks: signed snapshot
+  authenticity, fresh v5 Room persistence/reopen/corruption recovery (not
+  migration), real default WorkManager construction (not network sync), packaged
+  resources and QR. Explicit activity extra `run_id` is echoed in bounded
+  `getExternalFilesDir(null)/r8-acceptance.json`, with status and `r8_enabled`.
+- Agent `a02_design_review` completed
+  `scripts/android-r8-artifact-report.py` and
+  `scripts/test_android_r8_artifact_report.py`; 10 tests PASS, log
+  `/tmp/namaztime-a08-artifact-report-tests.log`. CLI flags:
+  `--baseline-release APK --optimized-release APK --baseline-check APK
+  --optimized-check APK --output JSON`. It validates DEX/ZIP/assets and reports
+  sizes; only exact generated dexopt profiles may differ. It does not check
+  signatures, AAPT identity or runtime. Integrate with Make/build verification.
+- Agent `a04_review` prepared a NEW isolated Windows TV AVD, already booted:
+  `NamazTime_A08_20260922T115730Z_e95b02`, API36/x86_64, 1920x1080/320dpi,
+  2 GiB configured RAM, WHPX/software GPU. Existing AVD/data remain unchanged.
+  No APK installed yet. Use
+  `/mnt/c/Users/Andy/AppData/Local/Android/Sdk/platform-tools/adb.exe -P 5038 -s emulator-5580`.
+  Separate Windows ADB server5038; default5037 is Linux and is not authorized by
+  this guest. Manifest: `/tmp/namaztime-a08-emulator-manifest.json`; new writable
+  data/logs: `/mnt/c/Users/Andy/AppData/Local/Temp/namaztime-a08-20260922T115730Z_e95b02`.
+  Convert Linux APK paths with `wslpath -w` when passing to Windows adb.exe.
+  Stop only this temporary emulator with the same ADB command plus `emu kill`.
+
+Next: compile `:apps:tv-android:assembleR8Check` with strict dependency
+verification, fix any harness/compiler/R8 errors, then build/archive matching
+false/true release+r8Check pairs. Run both test-only APKs on this fresh AVD,
+preserving baseline state on optimized upgrade; verify normal MainActivity
+schedule/settings/prefs restart separately from harness. Capture bounded
+startup/memory observations without physical-TV claims. Add reproducible
+Make/build checks and docs/audit results, run narrow checks then `make test lint`
+and Android release/artifact gates. Keep release/pilot defaults off unless final
+signed-artifact/runtime evidence justifies changing them; outstanding physical
+and signed-pilot acceptance must remain explicit. Agents are idle/completed;
+use followup_task if needed. No checks after this checkpoint are implied.
+
+## Portable CI parity and physical performance acceptance (A10) — 2026-09-22
+
+Status: IN_PROGRESS (portable CI implementation/verification DONE; physical measurements UNKNOWN).
+
+PROPOSAL implemented: share a `make test-portable` gate between local `make
+test` and CI. It includes docs, full bundled skill tests, contracts, both
+research suites and the APK-identity validator's synthetic negative cases.
+Verbose discovery prints optional-test skip reasons; CI explicitly installs
+tzdata along with the contract validators. Existing separate Android
+assembly/lint/dependency and PostgreSQL gates are preserved.
+
+Defined the physical low-end measurement protocol in TEST_STRATEGY.md. The final
+device is not selected in START_HERE.md; no physical results or remote CI run
+are implied by local checks. Hardware acceptance remains explicitly open.
+No application behavior, schema, signing or
+deployment changes; rollback restores the previous Make/workflow definitions.
+
+Verification: local and isolated-source-copy `test-portable` PASS (50 research
+tests; 132 skill cases, 130 passed/two documented upstream skips; contracts,
+docs and synthetic identity checks pass). The isolated copy omits ignored files
+and SDK/private-input environment; existing Go caches are reused with downloads
+disabled. Initial isolated attempt selected system Go 1.24.3 and correctly
+failed the go.mod 1.26.7 requirement; rerun with the installed required toolchain
+passes. `actionlint` 1.7.12, Make dry runs and `make test lint` PASS. Android
+unit/lint analysis reused unchanged up-to-date results (805 cases/four existing
+skips; 53 lint warnings/no errors). Independent review found no blocker.
+Logs: `/tmp/namaztime-a10-portable.log`,
+`/tmp/namaztime-a10-isolated-portable-final.log`,
+`/tmp/namaztime-a10-workflow.log`, `/tmp/namaztime-a10-gates.log`.
+Details and remaining acceptance are in
+[the A10 audit section](docs/reviews/2026-09-21-repository-reliability-performance-audit.md#a10-portable-ci-implementation-and-verification--2026-09-22).
+
+## Verified registry read reuse (A09) — 2026-09-22
+
+Status: DONE (local backend implementation and verification).
+
+PROPOSAL implemented: PostgreSQL readers fetch fresh revision metadata on every
+request and retain at most two fully validated, canonical-hash-verified immutable
+registries per store. One cancellable cold load runs at a time; warm hits remain
+independent. Named assessments no longer load an unrelated active dataset merely
+to obtain its identity. City/region indices and per-validation timezone reuse
+remove repeated catalog scans and timezone reads. Full activation/rollback and
+reference admission remain uncached; no policy decision/result is cached.
+
+Eighteen new unit-test functions and five PostgreSQL integration tests pass,
+including concurrent loads, cancellation/retry, LRU bounds, owned results,
+metadata changes, cross-store activation/rollback and fresh admission after
+warming. Independent review found no blocker. `make test lint`,
+`make test-go-race` and `make test-postgres` with backup/restore PASS.
+Android tasks reused unchanged up-to-date results (805 cases, four existing
+external-input skips; lint 53 warnings/no errors); skills retain two upstream
+skips. Final docs/whitespace checks pass. Test synchronization was hardened to
+avoid a short wall-clock deadline before its concurrency barrier.
+
+Informational synthetic catalog benchmark: 166,559 cities/204,641 aliases/
+83 regions, four timezones and one policy. Local sequential full reconstruction
+median 655.60→76.50 ms; compiled last-city assessment 4.125 ms→716.8 ns.
+Warm cache+assessment is 709.8 ns sequential/562.1 ns aggregate parallel ns/op.
+These omit SQL and HTTP and do not establish production latency or a heap bound.
+Details, commands and logs are in [the A09 audit section](docs/reviews/2026-09-21-repository-reliability-performance-audit.md#a09-implementation-and-verification--2026-09-22).
+
+The two-entry limit bounds retained revisions, not bytes or process peak memory.
+Warm values retain original verified content; privileged child-table drift with
+unchanged revision/hash is detected at cold read or uncached admission, not
+continuously by the cache. Read-only API roles cannot perform that mutation.
+No schema/contract/signature changes, migrations, device installation or
+publication. Reverting code restores full reads; no persisted cache to undo.
+Full logs: `/tmp/namaztime-a09-gates.log`, `/tmp/namaztime-a09-race.log`,
+`/tmp/namaztime-a09-postgres.log`; final checks:
+`/tmp/namaztime-a09-final-checks.log`.
+
+## Persisted snapshot content integrity (A02) — 2026-09-22
+
+Status: DONE (local implementation and verification; physical-TV acceptance remains UNKNOWN).
+
+PROPOSAL: retain the exact authenticated snapshot document in bounded Room
+chunks, atomically with all materialized rows. Recheck the retained signature
+and complete materialization before selecting an active or previous snapshot;
+verify local projections from a consistent Room transaction. Schema v4→v5 adds
+retention without assigning trust to old rows. A bounded legacy reconstruction
+may backfill only if the original signature authenticates the reconstructed
+bytes and every persisted field matches. Unsupported legacy encodings remain
+unavailable until authenticated reimport. Keep the pilot signed bytes unchanged.
+
+Implemented retained-document authentication, complete row comparison,
+transactional projections off the UI thread and explicit subscription retry
+after bootstrap recovery. The integrity material is chunked to preserve the
+existing 5 MiB ingress limit without one oversized CursorWindow row. Corrupt
+active imports cannot claim idempotent success. Authenticated same-ID/same-hash
+orphan reimport is available after selection rejection. Legacy synthetic rows
+cannot generate a trusted baseline; original production signatures are required
+for bounded legacy reconstruction. Pilot signed bytes remain unchanged.
+
+Final focused verification: 180 PASS, including 46 new integrity cases on API
+28/35, three app recovery/subscription tests, 12 migration cases and 119 existing
+checks. The matrix alters 82 fields per API. Exact 5 MiB persistence/reopen,
+Unicode boundaries, mutable input ownership, revoked/missing trust, live and
+atomic emissions, legacy compatibility and failed import/migration rollback
+pass. Independent review follow-ups fix main-thread validation, absent-trust
+projection, bootstrap resubscription and SQLite signed-zero normalization.
+Intermediate stale assertion/fixture failures are documented in the audit;
+corrected focused suite has no failures/skips. Final `make test lint` PASS:
+Android 805 total, 801 passed, four unchanged external-input skips; skills retain
+two upstream-module skips. Debug lint: 53 warnings, no errors. Final docs and
+whitespace checks pass. Full-gate log: `/tmp/namaztime-a02-gates.log`;
+focused log: `/tmp/namaztime-a02-combined-final-focused.log`;
+final checks: `/tmp/namaztime-a02-final-checks.log`.
+
+Schema v5 is additive; historical schemas, signed pilot assets and permissions
+are unchanged. No destructive fallback or downgrade exists: rollback requires
+a v5-compatible build or an independently preserved pre-upgrade database/app.
+Arbitrary historical signed representation may require authenticated original
+bytes. Physical TV/power-loss/performance remain UNKNOWN; no device install,
+key change, deployment or publication. Logs and detailed limits are in
+[the A02 audit section](docs/reviews/2026-09-21-repository-reliability-performance-audit.md).
+
+## Indexed schedule preparation outside composition (A04) — 2026-09-22
+
+Status: DONE (local implementation and verification; physical-TV performance remains UNKNOWN).
+
+PROPOSAL implemented: an immutable prepared schedule indexed by mosque-local
+date, with indexed exact-date overrides and precomputed daily prayer/event
+state. Preserve complete validation, diagnostic order, ambiguity, DST rejection,
+Friday semantics and today's/tomorrow's local iqamah projection. Projection and
+preparation run on a background CPU dispatcher. Full-content/date/preference/
+policy keys immediately clear obsolete display state; cancelled results cannot
+publish. Same-day engine clock ticks reuse prepared state. Loading keeps
+settings reachable and retains bootstrap recovery information.
+
+Verification: 136 existing focused checks PASS; final 59-case preparation,
+importer and pilot-bootstrap check PASS, including 23 new cases. Saved-original
+engine comparison passes 43,920 resolutions across a leap year, eight policies,
+five boundaries and three zones. Counting-list control reduces 366-day reads
+from 268,644 to 1,098 and overrides from 670,512 to 1,098. Informational warmed
+local JVM median for initial annual consumption is 37.99 → 1.44 ms; policy
+change and rollover preparation are also measured. These are engine-only
+numbers, not Android startup/frame-time or physical-TV results. Detailed
+methodology/allocation limits are in the audit.
+
+Final `make test lint` PASS: Android 750 cases, 746 passed and four unchanged
+external-input skips; skills retain two upstream-module skips. Debug lint:
+53 warnings, no errors. Initial new-test Friday/override fixture mistakes were
+corrected and distinguished from production regressions. Independent review
+found no blocking defect. Final docs/whitespace checks pass; schemas, manifest,
+migrations and signed assets have no diff. Logs:
+`/tmp/namaztime-a04-initial-focused.log`,
+`/tmp/namaztime-a04-final-focused.log`,
+`/tmp/namaztime-a04-benchmark-final.log`, `/tmp/namaztime-a04-gates.log` and
+`/tmp/namaztime-a04-final-checks.log`.
+
+No persistence, dependency, permission, qualification or signing change.
+Rollback rebuilds ephemeral state from the same local rows/preferences.
+Range-rule/session matching still depends on policy count, and the UI mapper
+retains a linear current-day lookup; indexed clock claims concern the engine.
+Retained prepared objects trade memory for reduced CPU work; actual low-end
+memory/frame/thermal acceptance remains UNKNOWN. No install, deploy or publish.
+
+## Recoverable external image selection (A05) — 2026-09-22
+
+Status: DONE (local implementation and verification; physical-device acceptance remains UNKNOWN).
+
+PROPOSAL: preserve a bounded image destination, route and interaction identity
+across saved-state recreation. Register each external interaction separately,
+consume its result once and retain the existing preference-read admission guard.
+A restored result may wait in memory for the initial read; an actual read error
+invalidates it. Keep cancelled launches registered until their late result is
+drained, without allowing that result to import after recovery. No URI, image bytes
+or preference values enter application-owned saved state.
+Cover both image slots, document/photo pickers and the media permission flow,
+including restoration, cancellation, denial and late/duplicate delivery.
+
+Final focused verification passes 30 cases (24 app restoration/lifecycle tests,
+six Saver tests). The corrected D-pad harness and real ActivityResultRegistry
+save/restore cover both slots and all modern routes, deferred initial reads,
+late/duplicate results, cancellation, launch failure/retry and focus return.
+The saved-state-disabled regression control fails all six success cases.
+A separate stopped-lifecycle test reproduced a missed background read failure;
+the pending request now observes the existing preference StateFlow while normal
+UI collection is stopped, without starting another repository read. Independent
+review found no remaining blocker in A05 or the retained A01/A03 guards.
+
+Final `make test lint` PASS after the last guard: Android 727 cases, 723 passed
+and four unchanged optional production-bundle/Go-exporter skips; skills retain
+two upstream-module skips. Debug lint has 53 warnings and no errors. Schemas,
+manifest and signed assets have no diff. Initial test-harness navigation and
+nullable Saver compile failures were corrected and are distinguished from
+regression evidence in the audit. Final documentation links and whitespace are
+checked after the status update. Logs: `/tmp/namaztime-a05-unsaved-control.log`,
+`/tmp/namaztime-a05-stopped-before.log`, `/tmp/namaztime-a05-final-focused.log`,
+`/tmp/namaztime-a05-final-gates.log` and `/tmp/namaztime-a05-final-checks.log`.
+No schema, permission, dependency or signed-source change;
+rollback abandons in-flight selection but retains imported files/preferences.
+Physical OEM picker/process-kill behavior remains UNKNOWN; no installation,
+publication or deployment is included.
+
+## Stable device selection retries and legacy-only review actions (A06/A07) — 2026-09-22
+
+Status: DONE (local implementation and verification; deployed-fleet acceptance remains UNKNOWN).
+
+PROPOSAL: address A06 and A07 from the
+[reliability audit](docs/reviews/2026-09-21-repository-reliability-performance-audit.md)
+as one setup API correction. Preserve the first accepted device request time,
+compare stable selection content on retries and return PostgreSQL's persisted
+UTC precision from the first response. Review actions/admission are restricted
+to the existing staged legacy approval branch; public choices remain discoverable
+and never acquire artificial mosque bindings or human approval records.
+
+A06's advancing-clock unit case and A07's staged mixed/public HTTP cases failed
+before their fixes. Implementation now covers device/admin admission and all
+three action projections. Android's v1/v2 decoder accepts qualified-only staged
+discovery with empty actions and derives requestability per choice in mixed
+sets. Its existing ViewModel rejects a forged qualified callback before POST.
+
+Focused Go and Android checks pass (27 Android client/ViewModel cases). The disposable PostgreSQL/restore gate
+passes timestamp precision, identical retry JSON, eight concurrent submissions
+with one request/audit, changed-payload conflicts and existing registry/pilot
+integrity coverage. Independent review found no actionable defect.
+`make test lint test-go-race` PASS: Android 697 cases, 693 passed and four
+unchanged optional production-bundle/Go-exporter skips; skills retain two
+upstream-module skips. Debug lint has 53 warnings and no errors. No diff in
+Room schemas, PostgreSQL migrations or signed snapshot assets.
+Final documentation/contract links and whitespace are checked after the status
+update. Logs: `/tmp/namaztime-a06-a07-go-focused.log`,
+`/tmp/namaztime-a07-android-focused.log`, `/tmp/namaztime-a06-a07-postgres.log`,
+`/tmp/namaztime-a06-a07-gates.log` and `/tmp/namaztime-a06-a07-final-checks.log`.
+
+Compatibility: no schema shape/version, database/Room migration, permission,
+dependency, signing key, source qualification or snapshot change. Deliver the
+server and client decoder together for corrected staged public discovery;
+older Android decoders reject a qualified-only staged response with no action.
+Device retries still require the choice to remain requestable after assessment;
+this does not add retries across revision activation. Rollback reverts both
+server/client corrections while retaining existing requests, timestamps and
+audit rows. No installation, publication or deployment occurred.
+
+## A03 re-review and complete secondary countdown (A11) — 2026-09-22
+
+Status: DONE (local implementation and verification; physical-TV limits remain UNKNOWN).
+
+PROPOSAL: re-review the existing A03 implementation before continuing the
+[reliability audit](docs/reviews/2026-09-21-repository-reliability-performance-audit.md).
+Independent loader/UI reviews found no new blocking correctness defects.
+Fresh A03 loader/Compose checks pass all 23 existing cases. One performance
+follow-up is included: a cached request must return without waiting behind
+an unrelated native decode, including a cancelled decode still finishing.
+The cache fast path retains slot-generation checks and serialized cache misses.
+
+A11 is the selected next finding. A native 720p Russian recovery fixture
+reproduces secondary-countdown overflow before the fix. Reserve the numeric
+countdown width before measuring its event label; ellipsize the label in the
+remaining space. Verify Russian/English, QR present/absent, source warnings,
+Friday sessions, long labels, three-digit hours and unavailable placeholders
+at 720p/1080p/4K. The existing A01 recovery matrix also checks the exact complete
+secondary countdown alongside its preference warning.
+
+Validation: 23 existing A03 tests PASS before the follow-up; the focused
+loader/A11/recovery run passes 19 cases, including the new cache regression.
+`make test lint` PASS: Android 693 cases, 689 passed and four unchanged optional
+production-bundle/Go-exporter skips; skills retain two upstream-module skips.
+Debug lint has 53 warnings and no errors. The subsequently expanded A11 matrix
+passes all three resolution tests, each covering 36 combinations including
+the real `SNAPSHOT_PREVIOUS_RESTORED` support-code branch. No application code
+changed after the full gates. Twelve native app-shell captures remain outside
+Git at `/tmp/namaztime-a11-native`; standard frames at all three resolutions
+were visually inspected for full countdowns, QR and warnings. These are local
+Robolectric renders, not emulator/physical-device acceptance. Logs:
+`/tmp/namaztime-a03-recheck.log`, `/tmp/namaztime-a11-before.log`,
+`/tmp/namaztime-a03-a11-focused.log`, `/tmp/namaztime-a03-a11-gates.log` and
+`/tmp/namaztime-a11-final-matrix.log`.
+Final `make docs-check lint-android` and `git diff --check` PASS; the final
+documentation status/link check is also recorded in
+`/tmp/namaztime-a03-a11-final-checks.log`.
+
+No schedule, provenance, dependency, permission,
+schema or persisted-data change; rollback reverts the cache fast path and label
+allocation without migration. Physical TV timing/memory/readability remain
+UNKNOWN. No installation or deployment is included.
+
+## Bounded local image decoding and sharing (A03) — 2026-09-21
+
+Status: DONE (A03 local implementation and checks; physical performance remains UNKNOWN).
+
+PROPOSAL: address A03 from the
+[reliability and performance audit](docs/reviews/2026-09-21-repository-reliability-performance-audit.md)
+as the next authorized implementation. Built-in and imported images use one
+composition-scoped loader for display, Appearance/Donation previews and
+filmstrips. Requests specify the measured physical pixel bounds; sampled
+ARGB_8888 decoding runs off the main thread and preserves `ContentScale.Crop`
+coverage. A mutex serializes decode work, equal requests share decoded images,
+and an 8 MiB strong LRU cache plus at most 32 weak entries bounds cache ownership.
+This budget does not bound visible bitmaps, total heap, decoder peak or GPU use.
+
+Only a selected custom slot is read. Missing/corrupt custom content uses the
+packaged fallback at the same target size; loading uses a flat dark placeholder
+without speculatively decoding a fallback for valid custom content. Source,
+slot generation and target size identify each request. A completed atomic import
+advances that slot's generation before later preference writes/readiness checks,
+because the file has already changed. Old in-flight generations cannot populate
+the cache or replace newer pixels. Leaving/replacing a consumer cancels its
+request; an already running native decode checks cancellation before publication.
+
+The atmospheric schedule background is rendered only where visible: normal
+display, settings/setup and diagnostics. Valid standalone donation content does
+not retain that backdrop beneath its own image. The A01 preference warning's
+reserved band uses a solid background. Loader state is recreated with the app's
+theme composition, avoiding stale per-composition custom generations.
+
+Validation: final focused loader run PASS (12 cases), followed by
+`make test lint test-android-all` PASS, including strict dependency verification,
+debug/release assembly and APK identity. Android: 689 cases, 685 passed and four
+optional production-bundle/exporter cases skipped. The new loader/Compose suites
+pass 12/11 cases respectively. Skills retain two upstream-module skips;
+debug/release lint has 53/49 warnings and no errors. The loader's constructor
+and resource path avoid `filesDir`; a custom request resolves it lazily off the
+main thread. Request sharing, cache limits, cancellation, stale generations,
+finite physical bounds, fallback, D-pad transitions and completed import during
+a preference-read failure are covered.
+
+A native synthetic 3840×2160 image requested at 132×68 physical pixels decodes
+to 240×135, allocating 129,600 bytes versus 33,177,600 for full-size decoding:
+256 times less for that bitmap. This is not a total-memory or FPS measurement.
+Twelve native-rendered Robolectric captures cover both layouts, Russian/English
+and 720p/1080p/4K profiles at `/tmp/namaztime-a03-native`; representative captures
+were visually reviewed. A11 remains open. Physical low-end frame timing, memory
+peaks and sustained navigation remain UNKNOWN.
+
+Logs: `/tmp/namaztime-a03-construction.log` and
+`/tmp/namaztime-a03-final-gates.log`. The earlier focused run's UI wait timeout
+was fixed by flushing Android layout before waiting for the replacement image;
+the retry and final suite pass. Final review also moved the new loader's
+directory resolution out of construction. The pre-existing importer's separate
+`filesDir` lookup during app composition remains outside this decoding change.
+Final `make docs-check` and `git diff --check` PASS.
+
+No dependencies, permissions, packaged assets, schemas, signed snapshots or
+source/provenance rules change. No device installation is part of this task.
+Rollback restores the preceding image presentation/loader code; persisted
+preferences and imported files require no migration and are retained.
+
+## Repository audit and preference-read recovery (A01) — 2026-09-21
+
+Status: DONE (A01 local implementation and checks; A03 is recorded separately above).
+
+The [reliability and performance audit](docs/reviews/2026-09-21-repository-reliability-performance-audit.md)
+preserves seven findings and three additional improvement areas from local
+2026-09-20–2026-09-21 review of baseline
+`c88a7c604da885861ed8a87918f5ba2c77eb289b`. Its baseline gates passed: `make test`,
+`make lint`, `make test-go-race`, `make security-go` and `make test-postgres`.
+Android had 636 cases, 632 passed and four optional skips; skills retained two
+skips and Android lint reported 53 warnings. These checks predate remediation.
+
+INFERENCE: A01's DataStore `IOException` handler emits empty preferences and
+the UI initially collects ordinary defaults, concealing an unsuccessful read
+and potentially replacing the operator's effective local configuration.
+
+PROPOSAL: preserve the raw preference Flow API and remove the defaults-on-error
+conversion. Retain `Loading` / `Ready(value)` / `ReadError(lastKnownGood?)` in a
+ViewModel. Retry after 1, 2 and 4 seconds with no overlapping attempts; reset
+the budget after a successful read and allow manual retry after exhaustion.
+From the first frame, cold loading/error without retained preferences shows
+only verified signed adhan and the clock, with no iqamah, Jumu'ah, QR or donation
+content. A read error after success keeps the last good preferences, projects
+the current mosque-local date and displays a warning. Editing, imports and
+setup mutation starts require Ready, including callbacks arriving later.
+
+Implemented in the preference repository, retained ViewModel/MainActivity,
+NamazTvApp and localized recovery UI. The warning reserves its own footer;
+the standard next-event card fits its full countdown into the remaining height.
+QR preview caching uses preference availability rather than the entire preference
+object, avoiding regeneration for unrelated settings changes.
+
+Validation: focused repository/ViewModel/Compose run PASS (198 tests), followed
+by `make test lint test-android-all` PASS, including strict dependency verification,
+debug/release assembly and APK identity checks. After the final callback coverage
+addition, `make test-android-unit lint-android docs-check` PASS. The full Android
+unit suite passes 666 cases: 662 passed, four optional
+external-bundle/exporter cases skipped. Skills retain two upstream-module skips.
+Debug lint has 53 warnings and release lint has 49, with no errors. Tests cover
+empty-success versus failed reads, bounded/manual retry, cancellation/retention,
+Friday-to-Saturday rollover, late image selections/import completions, late editor
+save and permission delivery before recomposition can clear pending UI state.
+
+Native-rendered Robolectric checks cover both layouts, Russian/English and
+720p/1080p/4K profiles, including full countdown text bounds and separate source
+warnings. Captures remain outside Git at `/tmp/namaztime-a01-native`; this is not
+emulator or physical-device acceptance. A11 records a separately observed narrow
+secondary-countdown layout issue. Physical low-end performance remains UNKNOWN.
+
+Logs: `/tmp/namaztime-a01-focused-final.log`, `/tmp/namaztime-a01-gates.log` and
+`/tmp/namaztime-a01-final-callback-gates.log`. Initial test-harness lifetime and
+over-specific next-event assertions were corrected; visual inspection also caught
+and resolved the primary-card clipping before the passing gates. No schema,
+signed snapshot, source, permissions, dependencies or device data changed; no
+installation or deployment occurred. Rollback reverts the presentation/retry
+integration without changing stored data and reopens A01.
+
 ## Controlled emulator SIGKILL recovery — 2026-09-19
 
 Status: DONE (bounded debug-emulator acceptance).

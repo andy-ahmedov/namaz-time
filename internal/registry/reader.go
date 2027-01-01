@@ -63,13 +63,9 @@ func (reader *ActiveReader) Resolve(ctx context.Context, request ResolveRequest)
 	if reader == nil || reader.store == nil {
 		return Resolution{}, ErrRevisionUnavailable
 	}
-	_, dataset, err := reader.store.Active(ctx)
+	_, active, err := readRegistry(ctx, reader.store, "")
 	if err != nil {
 		return Resolution{}, err
-	}
-	active, err := New(dataset)
-	if err != nil {
-		return Resolution{}, fmt.Errorf("load active registry: %w", err)
 	}
 	return active.Resolve(request)
 }
@@ -88,30 +84,33 @@ func assessRevision(
 	request ResolveRequest,
 ) (RevisionPolicyAssessment, error) {
 	var record RevisionRecord
-	var dataset Dataset
+	var value Registry
 	var err error
 	state := RevisionStateStaged
 	if revisionID == "" {
-		record, dataset, err = store.Active(ctx)
+		record, value, err = readRegistry(ctx, store, "")
 		state = RevisionStateActive
 	} else {
 		if !validAuditText(revisionID, 160) {
 			return RevisionPolicyAssessment{}, ErrRevisionInvalid
 		}
-		record, dataset, err = store.Load(ctx, revisionID)
+		record, value, err = readRegistry(ctx, store, revisionID)
 	}
 	if err != nil {
 		return RevisionPolicyAssessment{}, err
 	}
 	if revisionID != "" {
-		active, _, activeErr := store.Active(ctx)
+		active, activeErr := activeRevisionRecord(ctx, store)
 		if activeErr == nil && active.ID == record.ID {
+			if !sameRevisionRecord(active, record) {
+				return RevisionPolicyAssessment{}, fmt.Errorf("%w: active revision metadata changed during assessment", ErrRevisionInvalid)
+			}
 			state = RevisionStateActive
 		} else if activeErr != nil && !errors.Is(activeErr, ErrRevisionUnavailable) {
 			return RevisionPolicyAssessment{}, fmt.Errorf("read active registry state: %w", activeErr)
 		}
 	}
-	assessment, err := AssessDataset(dataset, request)
+	assessment, err := value.Assess(request)
 	if err != nil {
 		return RevisionPolicyAssessment{}, err
 	}
@@ -122,8 +121,7 @@ func (reader *ActiveReader) ActiveRevision(ctx context.Context) (RevisionRecord,
 	if reader == nil || reader.store == nil {
 		return RevisionRecord{}, ErrRevisionUnavailable
 	}
-	record, _, err := reader.store.Active(ctx)
-	return record, err
+	return activeRevisionRecord(ctx, reader.store)
 }
 
 func (reader *ActiveReader) Close() {

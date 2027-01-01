@@ -81,16 +81,17 @@ func (repository *PostgresPairingRepository) CreateDeviceRegistryBindingRequest(
 	if !staged {
 		return DeviceRegistryBindingRequest{}, ErrDeviceSetupNotRequestable
 	}
-	if _, err := tx.Exec(ctx, `
+	if err := tx.QueryRow(ctx, `
 		INSERT INTO device_registry_binding_requests (
 			id, revision_id, city_id, policy_id, choice_id, mosque_id, device_id,
 			local_date, resolution_tier, status, selection_sha256, origin,
 			interaction_id, requested_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14)`,
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14)
+		RETURNING requested_at`,
 		request.ID, request.RevisionID, request.CityID, request.PolicyID, request.ChoiceID,
 		request.MosqueID, request.DeviceID, request.Date, request.Tier, request.Status,
 		request.SelectionSHA256, request.Origin, request.InteractionID, request.RequestedAt,
-	); err != nil {
+	).Scan(&request.RequestedAt); err != nil {
 		var postgresError *pgconn.PgError
 		if errors.As(err, &postgresError) && (postgresError.Code == "23503" || postgresError.Code == "23514") {
 			return DeviceRegistryBindingRequest{}, ErrDeviceSetupNotRequestable
@@ -100,6 +101,7 @@ func (repository *PostgresPairingRepository) CreateDeviceRegistryBindingRequest(
 		}
 		return DeviceRegistryBindingRequest{}, fmt.Errorf("request device registry binding: insert request: %w", err)
 	}
+	request.RequestedAt = request.RequestedAt.UTC()
 	afterHash, err := hex.DecodeString(request.SelectionSHA256)
 	if err != nil {
 		return DeviceRegistryBindingRequest{}, ErrInvalidDeviceSetupRequest
@@ -166,14 +168,4 @@ func validDeviceRegistryBindingRequest(request DeviceRegistryBindingRequest) boo
 		registry.ResolutionRegionalCalculation,
 		registry.ResolutionExplicitFallback,
 	)
-}
-
-func sameDeviceRegistryBindingRequest(left, right DeviceRegistryBindingRequest) bool {
-	return left.ID == right.ID && left.RevisionID == right.RevisionID &&
-		left.CityID == right.CityID && left.PolicyID == right.PolicyID &&
-		left.ChoiceID == right.ChoiceID && left.MosqueID == right.MosqueID &&
-		left.DeviceID == right.DeviceID && left.Date == right.Date &&
-		left.Tier == right.Tier && left.Status == right.Status &&
-		left.SelectionSHA256 == right.SelectionSHA256 && left.Origin == right.Origin &&
-		left.InteractionID == right.InteractionID && left.RequestedAt.Equal(right.RequestedAt)
 }

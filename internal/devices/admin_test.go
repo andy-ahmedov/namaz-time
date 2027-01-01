@@ -27,8 +27,8 @@ func TestAdminFleetManagerRequestsOnlySelectableStagedRegistryBinding(t *testing
 			City:   domain.City{ID: "city-ulyanovsk-0001"},
 			Date:   "2026-08-30",
 			Options: []registry.PolicyOption{
-				{Tier: registry.ResolutionExactCityTimetable, Selectable: true, BlockedReason: registry.OptionEligible, Policy: domain.PrayerPolicy{ID: "policy-city-first-0001"}},
-				{Tier: registry.ResolutionExactCityTimetable, Selectable: true, BlockedReason: registry.OptionEligible, Policy: domain.PrayerPolicy{ID: "policy-city-second-001"}},
+				{Tier: registry.ResolutionExactCityTimetable, Selectable: true, BlockedReason: registry.OptionEligible, Policy: domain.PrayerPolicy{ID: "policy-city-first-0001", ApprovalID: "approval-city-first-0001"}},
+				{Tier: registry.ResolutionExactCityTimetable, Selectable: true, BlockedReason: registry.OptionEligible, Policy: domain.PrayerPolicy{ID: "policy-city-second-001", ApprovalID: "approval-city-second-001"}},
 			},
 		},
 	}}

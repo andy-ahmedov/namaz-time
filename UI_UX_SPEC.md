@@ -25,6 +25,29 @@ The source/provenance is available in diagnostics/settings; a concise badge may 
 
 ## Main screen states
 
+### Local snapshot integrity and recovery
+
+Only authenticated production content whose persisted rows match its retained
+document can reach display. Legacy migration waits without showing unverified
+rows. Corrupt active content may restore a verified previous snapshot and keep
+`SNAPSHOT_PREVIOUS_RESTORED` visible. If neither selection is usable, show the
+existing unavailable/diagnostic screen and keep Settings reachable. Live
+materialization mismatch reports `SNAPSHOT_LOCAL_INVALID_SNAPSHOT_CONTENT`.
+Bootstrap completion explicitly retries an early failed schedule subscription;
+ordinary preference, clock and navigation recompositions reuse it. Authentication
+and local projection execute off the UI thread.
+
+
+### Preparing local data
+
+Full schedule validation and local iqamah projection run away from the UI
+thread. While first preparation or a changed schedule/date/policy is pending,
+show the local-schedule loading panel and keep Settings reachable by D-pad.
+Do not display a previous policy's prayer times under the new settings or label
+pending work as corrupt/missing data. Same-day clock ticks use the prepared
+schedule without returning to loading. Retain bootstrap recovery information
+and the existing preference-read warning when applicable.
+
 ### Normal
 
 - all six daily rows;
@@ -32,6 +55,10 @@ The source/provenance is available in diagnostics/settings; a concise badge may 
 - separate labels/columns for adhan and iqamah;
 - countdown with stable width so digits do not shift layout;
 - QR/announcement optional.
+
+The standard bottom strip reserves the complete secondary countdown before
+measuring its event label. Long labels ellipsize within the remaining space;
+they must not truncate the countdown, including with QR and source warnings.
 
 ### Between adhan and iqamah
 
@@ -187,7 +214,15 @@ copy without broad storage permissions. On Android TV it opens the built-in D-pa
 Other environments prefer OpenDocument, then Photo Picker, then MediaStore.
 The built-in browser asks for the platform image-read
 permission only after the explicit action; it never requests write or all-files
-access. Missing/corrupt custom media and unknown persisted IDs fall back to
+access. While a system picker or permission prompt is outstanding, its destination
+(background or donation) survives saved-state recreation without opening a second
+prompt. Cancellation/denial returns focus to the initiating action. Duplicate or
+old interaction results cannot target a later selection. Restored delivery waits
+for the initial preference read; a read error cancels it. Only the bounded request
+identity/destination/route/cancellation flag enters app-owned saved state,
+never the URI or image. Recreation after a
+result has already been delivered requires selecting again if its import has not
+finished. Missing/corrupt custom media and unknown persisted IDs fall back to
 Golden dusk; all backgrounds use the same bounded dark scrim.
 For the T024 main-display pass, the
 product-owner-supplied `design.png` is the geometric visual specification for
@@ -364,7 +399,14 @@ The retained remote T041 flow is:
    IANA timezone, requiring an explicit choice even for duplicate names;
 4. render the complete T040 eligible schedule-choice set for that city;
 5. require an explicit choice even when only one schedule is available; and
-6. submit only a non-authoritative `pending_review` proposal.
+6. submit only a non-authoritative `pending_review` proposal for an eligible
+   staged legacy approval-bound choice.
+
+Qualified public choices stay visible in the remote discovery list, but the
+legacy review button is unavailable for them even when a mixed list has a
+set-wide request action. A qualified-only staged set remains a valid discovery
+result with no review action. Public activation uses its separate authenticated
+local contract; a remote review request never substitutes for it.
 
 Zero choices show `Для этого города подтверждённое расписание пока недоступно` and no
 calculation or neighboring-region fallback. Two or more choices use a

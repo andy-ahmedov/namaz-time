@@ -76,6 +76,38 @@ not calculate prayer times independently. If the active schedule is absent or
 invalid, the screen fails closed to the existing unavailable state. The screen
 performs no payment processing and does not write Room.
 
+### Preference-read availability (A01, 2026-09-21)
+
+The repository retains its `Flow<OperatorPreferences>` interface and propagates
+read errors. An `IOException` must not emit empty preferences, write defaults or
+be presented as a successful configuration read. A successful read of genuinely
+empty storage may still resolve to the documented defaults.
+
+A retained ViewModel owns one preference collector and exposes `Loading`,
+`Ready(value)` and `ReadError(lastKnownGood?)`. The last successful value stays
+in memory across activity recreation; it is not persisted as a substitute for
+DataStore and does not survive process death. A new process starts in `Loading`
+with no retained preference value. Read IO failures retry after 1, 2 and 4 seconds,
+then require manual retry; success resets that budget. Repeated retry requests
+must not create overlapping collectors, and cancellation must propagate.
+
+From the first frame, `Loading` and `ReadError(null)` permit only verified
+signed adhan rows, the mosque-local clock and an adhan-only countdown. They
+suppress iqamah, Jumu'ah, QR and donation content rather than projecting unknown
+operator configuration as defaults. If no usable signed schedule is available,
+the normal schedule-unavailable behavior still applies. `ReadError(lastKnownGood)`
+retains known preferences and recomputes their projection for the current
+mosque-local date; it must not freeze the displayed day or countdown.
+
+Preference-read status is separate from source/provenance warnings. Settings
+remains D-pad reachable while configuration is unavailable and opens a read-only
+recovery panel with status, retry and Back navigation. Only `Ready` enables
+preference editing, image-import starts and setup mutation starts. Pending
+picker, permission and editor callbacks must recheck readiness before causing
+a new mutation; recovery never resets stored configuration or changes signed
+snapshot content. No Room/DataStore schema change is required. Verification
+requirements are recorded in [TEST_STRATEGY.md](../../TEST_STRATEGY.md).
+
 ## Consequences
 
 Positive:
@@ -96,7 +128,10 @@ Positive:
 
 Costs and limits:
 
-- DataStore loss resets these local preferences;
+- confirmed empty DataStore storage resolves to local defaults; an unreadable
+  store or `IOException` is a read error, not evidence of preference loss;
+- an in-memory last-known-good preference value survives activity recreation,
+  but process death requires a fresh successful DataStore read;
 - local values are not remotely approved, signed or fleet-managed;
 - production remote mutation remains blocked on the authenticated approval
   and publication path;

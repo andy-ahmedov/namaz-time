@@ -307,6 +307,25 @@ status
 
 A snapshot references frozen copies/versions of iqamah, Jumu'ah, theme and campaign configuration.
 
+### TV retained snapshot document (Room v5)
+
+`snapshot_document_manifests(snapshotId, chunkCount)` and
+`snapshot_document_chunks(snapshotId, chunkIndex, content)` reference
+`snapshots(snapshotId)` with cascading deletion. Chunk indices must be contiguous
+from zero and agree with the positive manifest count. Text chunks are bounded
+at 32 Ki UTF-16 code units and preserve code points; assembled UTF-8 remains
+within the existing 5 MiB document limit. New imports retain the original
+verified JSON and materialized children in the same transaction before changing
+selection. Synthetic fixtures retain a typed serialization for consistency only.
+
+Only the v4→v5 migration writes zero-count manifests. They denote legacy rows
+with no retained document, not trusted content. Backfill requires independently
+authenticated bytes matching every persisted field; the guarded compatibility
+reconstruction also must pass the original signature. Missing retention on a
+new snapshot is corruption. Authenticated documents cover optional child fields
+as well as the core prayer rows. Device-local operator preferences remain
+separate and are not included in this signed binding.
+
 ### `device`
 
 ```text

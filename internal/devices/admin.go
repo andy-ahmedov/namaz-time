@@ -813,7 +813,7 @@ func (manager *AdminFleetManager) RequestRegistryBinding(
 			break
 		}
 	}
-	if selected == nil || !selected.Selectable || selected.BlockedReason != registry.OptionEligible {
+	if selected == nil || !canRequestLegacyPolicyOption(*selected) {
 		return RegistryBindingRequest{}, ErrRegistryBindingNotSelectable
 	}
 	selectionDigest := hashAdminRequest(

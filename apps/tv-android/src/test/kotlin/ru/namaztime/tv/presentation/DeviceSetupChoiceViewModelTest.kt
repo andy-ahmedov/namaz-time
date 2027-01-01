@@ -15,12 +15,15 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import ru.namaztime.tv.data.snapshot.SourceQualificationValidation
+import ru.namaztime.tv.data.snapshot.qualifiedSnapshotDocument
 import ru.namaztime.tv.sync.CanonicalCityCandidate
 import ru.namaztime.tv.sync.DeviceCityScheduleChoiceSet
 import ru.namaztime.tv.sync.DeviceScheduleAuthority
@@ -100,6 +103,42 @@ class DeviceSetupChoiceViewModelTest {
         val pending = model.state.value.submission as ScheduleChoiceSubmissionUiState.Pending
         assertEquals(choices[1].id, pending.choice.id)
         assertEquals("pending_review", pending.request.status)
+    }
+
+    @Test
+    fun mixedStagedSetNeverSubmitsQualifiedChoiceButStillRequestsLegacyChoice() = runTest(dispatcher) {
+        val city = setupCity()
+        val qualified = choice(0).copy(
+            requestable = false,
+            approvalId = null,
+            source = choice(0).source.copy(status = "qualified"),
+            qualification = SourceQualificationValidation.decode(
+                qualifiedSnapshotDocument().getValue("source").jsonObject.getValue("qualification").toString(),
+            ),
+        )
+        val legacy = choice(1)
+        val gateway = ChoiceGateway(city, choiceCount = 2, choicesOverride = listOf(qualified, legacy))
+        val model = setupModel(gateway)
+        searchAndSelect(model, city)
+        runCurrent()
+        val available = (model.state.value.choices as ScheduleChoicesUiState.Available).set
+        assertTrue(available.requestAllowed)
+
+        // The authoritative loaded choice governs admission, even with a forged callback copy.
+        model.selectScheduleChoice(qualified.copy(requestable = true))
+        runCurrent()
+
+        assertEquals(DeviceSetupStep.CHOICES, model.state.value.step)
+        assertTrue(model.state.value.submission is ScheduleChoiceSubmissionUiState.Idle)
+        assertTrue(gateway.requests.isEmpty())
+        assertTrue(gateway.activations.isEmpty())
+
+        model.selectScheduleChoice(legacy)
+        runCurrent()
+
+        assertEquals(listOf(legacy.id), gateway.requests.map { it.choiceId })
+        assertEquals(DeviceSetupStep.PENDING, model.state.value.step)
+        assertTrue(gateway.activations.isEmpty())
     }
 
     @Test
@@ -286,6 +325,7 @@ private class ChoiceGateway(
     private val choiceDelayMillis: Long = 0,
     private val sourceStatus: String = "approved",
     private val activationAllowed: Boolean = false,
+    private val choicesOverride: List<DeviceScheduleChoice>? = null,
 ) : DeviceSetupGateway {
     val choiceLoads = mutableListOf<Pair<String, LocalDate>>()
     val requests = mutableListOf<RecordedChoiceRequest>()
@@ -301,7 +341,7 @@ private class ChoiceGateway(
     ): DeviceSetupResult<DeviceCityScheduleChoiceSet> {
         choiceLoads += cityId to date
         if (choiceDelayMillis > 0) delay(choiceDelayMillis)
-        val choices = (0 until choiceCount).map { index ->
+        val choices = choicesOverride ?: (0 until choiceCount).map { index ->
             choice(index, duplicateLabels).let { item ->
                 item.copy(
                     source = item.source.copy(status = sourceStatus),

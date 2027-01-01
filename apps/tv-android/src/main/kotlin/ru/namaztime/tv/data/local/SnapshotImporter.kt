@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import ru.namaztime.tv.data.snapshot.ActivatableSnapshot
 import ru.namaztime.tv.data.snapshot.SnapshotActivationGate
 import ru.namaztime.tv.data.snapshot.SnapshotAuthenticity
+import ru.namaztime.tv.data.snapshot.SnapshotDecoder
 import ru.namaztime.tv.data.snapshot.SnapshotPayload
 import ru.namaztime.tv.data.snapshot.SourceQualificationValidation
 import ru.namaztime.tv.domain.IqamahDateOverrideInput
@@ -14,8 +15,6 @@ import ru.namaztime.tv.domain.PrayerScheduleInput
 import ru.namaztime.tv.domain.PrayerTimeEngine
 import java.time.Instant
 import java.util.Locale
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 fun interface BeforeSnapshotActivation {
     suspend fun run(snapshotId: String)
@@ -94,7 +93,7 @@ class SnapshotImporter(
         expectedActiveSnapshotId: String?,
     ): SnapshotImportResult {
         if (input.authenticity != SnapshotAuthenticity.AUTHENTICATED ||
-            input.payload.dataClassification != "production"
+            SnapshotDecoder.decode(input.retainedPayloadJson.encodeToByteArray()).dataClassification != "production"
         ) {
             throw SnapshotImportException("selection_requires_authenticated_production")
         }
@@ -131,7 +130,10 @@ class SnapshotImporter(
         replacementPolicy: SnapshotReplacementPolicy? = null,
         expectedSelection: ExpectedSelection? = null,
     ): SnapshotImportResult {
-        val snapshot = input.payload
+        // Materialize the immutable bytes admitted by the activation gate. The
+        // public payload may contain caller-mutable lists after authentication.
+        val snapshot = SnapshotDecoder.decode(input.retainedPayloadJson.encodeToByteArray())
+        val materialization = snapshot.toMaterialization()
         if (snapshot.schemaVersion == "2.0" || snapshot.source.qualification != null) {
             SourceQualificationValidation.validate(snapshot)
         }
@@ -150,6 +152,19 @@ class SnapshotImporter(
             if (activeSnapshotId == snapshot.snapshotId && dao.snapshotExists(snapshot.snapshotId)) {
                 if (dao.getSnapshot(snapshot.snapshotId)?.canonicalSha256 != snapshot.integrity.canonicalSha256) {
                     throw SnapshotImportException("snapshot_id_conflict")
+                }
+                val existing = dao.getMaterialization(snapshot.snapshotId)
+                if (existing == null || !existing.matchesPayload(snapshot)) {
+                    throw SnapshotImportException("snapshot_content_conflict")
+                }
+                if (existing.isLegacyWithoutDocument()) {
+                    dao.retainPayload(snapshot.snapshotId, input.retainedPayloadJson)
+                } else {
+                    try {
+                        existing.checkedRetainedPayload()
+                    } catch (_: IllegalArgumentException) {
+                        throw SnapshotImportException("snapshot_content_conflict")
+                    }
                 }
                 return@withTransaction SnapshotImportResult.AlreadyActive(snapshot.snapshotId)
             }
@@ -171,92 +186,39 @@ class SnapshotImporter(
                 else -> null
             }
             if (dao.snapshotExists(snapshot.snapshotId)) {
-                if (selection?.previousSnapshotId != snapshot.snapshotId || selection.activeSnapshotId == null) {
+                val isRollback = selection?.previousSnapshotId == snapshot.snapshotId &&
+                    selection.activeSnapshotId != null
+                val isAuthenticatedOrphan = input.authenticity == SnapshotAuthenticity.AUTHENTICATED &&
+                    selection?.activeSnapshotId != snapshot.snapshotId &&
+                    selection?.previousSnapshotId != snapshot.snapshotId &&
+                    dao.getSnapshot(snapshot.snapshotId)?.canonicalSha256 == snapshot.integrity.canonicalSha256
+                if (!isRollback && !isAuthenticatedOrphan) {
                     throw SnapshotImportException("snapshot_id_conflict")
                 }
-                // Re-import authenticated rollback bytes rather than trusting an old local copy.
+                // Re-import admitted bytes rather than trusting an old local copy.
+                // A guard-rejected, unselected row can be recovered only from
+                // authenticated bytes bearing its original ID and canonical hash.
                 // The temporary pointer change and cascade delete are invisible until commit;
                 // interruption rolls the whole operation back to the current active snapshot.
-                dao.setSelection(
-                    SnapshotSelectionEntity(
-                        activeSnapshotId = selection.activeSnapshotId,
-                        previousSnapshotId = null,
-                    ),
-                )
+                if (isRollback) {
+                    dao.setSelection(
+                        SnapshotSelectionEntity(
+                            activeSnapshotId = selection?.activeSnapshotId,
+                            previousSnapshotId = null,
+                        ),
+                    )
+                }
                 dao.deleteSnapshot(snapshot.snapshotId)
             }
 
-            dao.insertSnapshot(snapshot.toEntity())
-            dao.insertPrayerDays(snapshot.prayerDays.map { it.toEntity(snapshot.snapshotId) })
-            if (snapshot.iqamahRules.isNotEmpty()) {
-                dao.insertIqamahRules(snapshot.iqamahRules.map { rule ->
-                    IqamahRuleEntity(
-                        snapshotId = snapshot.snapshotId,
-                        ruleId = rule.id,
-                        prayer = rule.prayer,
-                        validFrom = rule.validFrom,
-                        validTo = rule.validTo,
-                        weekdaysMask = rule.weekdays.fold(0) { mask, day -> mask or (1 shl (day - 1)) },
-                        priority = rule.priority,
-                        mode = rule.value.mode,
-                        fixedTime = rule.value.fixedTime,
-                        offsetMinutes = rule.value.offsetMinutes,
-                        reason = rule.reason,
-                    )
-                })
-            }
-            if (snapshot.iqamahDateOverrides.isNotEmpty()) {
-                dao.insertIqamahOverrides(snapshot.iqamahDateOverrides.map { override ->
-                    IqamahDateOverrideEntity(
-                        snapshotId = snapshot.snapshotId,
-                        localDate = override.date,
-                        prayer = override.prayer,
-                        mode = override.value.mode,
-                        fixedTime = override.value.fixedTime,
-                        offsetMinutes = override.value.offsetMinutes,
-                        reason = override.reason,
-                    )
-                })
-            }
-            if (snapshot.jumuahSessions.isNotEmpty()) {
-                dao.insertJumuahSessions(snapshot.jumuahSessions.map { session ->
-                    JumuahSessionEntity(
-                        snapshotId = snapshot.snapshotId,
-                        sessionId = session.id,
-                        label = session.label,
-                        khutbahTime = session.khutbahTime,
-                        salahTime = session.salahTime,
-                        validFrom = session.validFrom,
-                        validTo = session.validTo,
-                    )
-                })
-            }
-            if (snapshot.campaigns.isNotEmpty()) {
-                dao.insertCampaigns(snapshot.campaigns.map { campaign ->
-                    CampaignEntity(
-                        snapshotId = snapshot.snapshotId,
-                        campaignId = campaign.id,
-                        kind = campaign.kind,
-                        httpsUrl = campaign.url,
-                        title = campaign.title,
-                        subtitle = campaign.subtitle,
-                        startsAt = campaign.startsAt,
-                        endsAt = campaign.endsAt,
-                        placement = campaign.placement,
-                    )
-                })
-            }
-            snapshot.theme?.let { theme ->
-                dao.insertTheme(
-                    ThemeEntity(
-                        snapshotId = snapshot.snapshotId,
-                        themeId = theme.themeId,
-                        overlayOpacity = theme.overlayOpacity,
-                        landscapeAssetJson = theme.landscapeAsset?.let(Json::encodeToString),
-                        portraitAssetJson = theme.portraitAsset?.let(Json::encodeToString),
-                    ),
-                )
-            }
+            dao.insertSnapshot(materialization.snapshot)
+            dao.insertPrayerDays(materialization.prayerDays)
+            if (materialization.iqamahRules.isNotEmpty()) dao.insertIqamahRules(materialization.iqamahRules)
+            if (materialization.iqamahOverrides.isNotEmpty()) dao.insertIqamahOverrides(materialization.iqamahOverrides)
+            if (materialization.jumuahSessions.isNotEmpty()) dao.insertJumuahSessions(materialization.jumuahSessions)
+            if (materialization.campaigns.isNotEmpty()) dao.insertCampaigns(materialization.campaigns)
+            materialization.themes.singleOrNull()?.let { dao.insertTheme(it) }
+            dao.retainPayload(snapshot.snapshotId, input.retainedPayloadJson)
 
             beforeActivation.run(snapshot.snapshotId)
             val previous = if (replaceableActiveSnapshotIds == null && replacementPolicy == null) {
@@ -323,60 +285,3 @@ internal fun SnapshotPayload.toTimeEngineInput() = PrayerScheduleInput(
         )
     },
 )
-
-private fun SnapshotPayload.toEntity() = SnapshotEntity(
-    snapshotId = snapshotId,
-    schemaVersion = schemaVersion,
-    dataClassification = dataClassification,
-    generatedAt = generatedAt,
-    mosqueId = mosque.id,
-    mosqueName = mosque.name,
-    countryCode = mosque.countryCode,
-    region = mosque.region,
-    locality = mosque.locality,
-    timezoneId = mosque.timezone,
-    sourceId = source.sourceId,
-    sourceKind = source.kind,
-    authorityName = source.authorityName,
-    authorityBranch = source.authorityBranch,
-    geographicScope = source.geographicScope,
-    canonicalUrl = source.canonicalUrl,
-    retrievedAt = source.retrievedAt,
-    sourceEffectiveFrom = source.effectiveFrom,
-    sourceEffectiveTo = source.effectiveTo,
-    rawSha256 = source.rawSha256,
-    parserVersion = source.parserVersion,
-    calculationProfile = source.calculationProfile,
-    licenseReference = source.licenseReference,
-    attribution = source.attribution,
-    approvalId = source.approval?.approvalId,
-    approvalStatus = source.approval?.status,
-    approvedBy = source.approval?.approvedBy,
-    approvedAt = source.approval?.approvedAt,
-    approvalScope = source.approval?.approvalScope,
-    approvalNote = source.approval?.note,
-    qualificationId = source.qualification?.qualificationId,
-    qualificationSha256 = source.qualification?.sha256,
-    qualificationJson = source.qualification?.let(SourceQualificationValidation::encode),
-    coverageFrom = coverage.from,
-    coverageTo = coverage.to,
-    canonicalSha256 = integrity.canonicalSha256,
-    signingKeyId = integrity.signingKeyId,
-    signatureEd25519Base64 = integrity.signatureEd25519Base64,
-)
-
-private fun ru.namaztime.tv.data.snapshot.SnapshotPrayerDay.toEntity(snapshotId: String) =
-    PrayerDayEntity(
-        snapshotId = snapshotId,
-        localDate = date,
-        fajr = fajr,
-        sunrise = sunrise,
-        dhuhr = dhuhr,
-        asr = asr,
-        maghrib = maghrib,
-        isha = isha,
-        duha = duha,
-        middleOfNight = middleOfNight,
-        lastThirdOfNight = lastThirdOfNight,
-        flagsJson = Json.encodeToString(flags),
-    )

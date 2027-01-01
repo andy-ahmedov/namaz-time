@@ -312,19 +312,20 @@ date. Unlike the active resolution endpoint, it returns every applicable
 option with deterministic precedence, authority evidence/scope, source
 freshness, effective range, payload reference and stable blocked reason. The
 overall status is `resolved`, `ambiguous`, `stale` or `unavailable`. A staged
-response advertises `request_binding` only when at least one highest-tier
-option is actually selectable.
+response advertises `request_binding` only when at least one eligible option
+belongs to the retained legacy approval branch. Qualified public options remain
+visible but cannot use this review action.
 
 `POST /v1/admin/mosques/{mosqueId}/setup/prayer-policy-binding-requests`
 requires mosque write scope and `Idempotency-Key`. It re-assesses the exact
 staged revision and appends a `pending_review` request for the explicitly named
-selectable policy. Exact retries return the retained response for 24 hours,
+selectable legacy approval-bound policy. Exact retries return the retained response for 24 hours,
 including if registry state changes afterward; changed input conflicts.
 
 This endpoint is a review handoff only. It does not mutate or activate a
 revision, approve a source, publish or sign a snapshot, or change any device
 assignment. Active, stale, unavailable, research-only, expired,
-lower-precedence and schedule-missing choices return
+lower-precedence, schedule-missing and qualified public choices return
 `registry_binding_not_selectable`. The active signed snapshot and TV
 last-known-good path are unaffected.
 
@@ -348,8 +349,11 @@ or calculation-profile reference. `selectable` means the assessed option may be 
 `executable` is true for each eligible admitted option in the active revision,
 including a retained approval-bound option alongside qualified public choices.
 It does not mean automatic resolution or that a device has activated the option.
-A staged choice remains non-executable and uses the existing
-`pending_review` handoff.
+A staged choice remains non-executable. Only a legacy approval-bound choice can
+use the existing `pending_review` handoff. In a mixed set, `request_binding`
+advertises that at least one legacy choice is requestable; it does not apply to
+qualified public choices. A qualified-only staged set has empty `allowed_actions`.
+Public activation retains its separate authenticated contract.
 
 Multiple independent eligible choices produce `status=available`,
 `selection_required=true`, and preserve the resolver's underlying
@@ -388,12 +392,32 @@ complete and unranked; no `limit`, top-N or implicit first choice exists.
 
 The POST body contains only canonical `city_id`, stable `choice_id`, local
 Gregorian `date` and a non-secret `interaction_id`. It may append an idempotent
-device-originated `pending_review` proposal for a selectable choice in the
-still-staged server-configured revision. Origin is `local_tv_operator`; the
+device-originated `pending_review` proposal for a selectable legacy approval-bound
+choice in the still-staged server-configured revision. `request_selection` is
+advertised only when at least one such choice exists. The Android client derives
+requestability per choice, preserving discovery of qualified choices in both
+mixed and qualified-only sets without submitting them to this legacy endpoint.
+Origin is `local_tv_operator`; the
 append-only audit identifies device and mosque. The operation cannot approve,
 publish, activate, sign, assign or change the active/Room snapshot. A revoked
 or cross-device bearer receives `401`; stale, active, unavailable or otherwise
 non-requestable choices receive fail-closed `409`.
+
+While the selection remains requestable, repeating the same device-scoped
+`interaction_id` and stable selection content returns the first accepted
+request and `requested_at`, regardless of elapsed time or concurrent identical
+submissions. The initial response uses PostgreSQL's persisted UTC microsecond
+timestamp, matching later responses and the audit event. Changing the selected
+choice, date or other stable request content under the same interaction returns
+`device_setup_conflict`; a retry does not append another request or audit event.
+
+These corrections retain the existing v1/v2 JSON shapes. The server and Android
+decoder changes must be delivered together for staged public discovery: older
+Android clients incorrectly require a review action for every nonempty staged
+set and reject the corrected qualified-only response. Existing v1 legacy and
+active-choice behavior is unchanged. Device retry admission still reassesses
+the configured revision first; activation can make a previously accepted choice
+non-requestable, unlike the separate retained admin-retry contract above.
 
 The Android client constructs these URLs only from the HTTPS origin of its
 already authenticated manifest and its provisioned device ID; it does not

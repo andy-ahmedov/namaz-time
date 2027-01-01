@@ -3,6 +3,7 @@ package ru.namaztime.tv.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
+import androidx.room.Transaction
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
@@ -140,4 +141,33 @@ interface SnapshotDao {
         """,
     )
     suspend fun getPrayerDays(snapshotId: String): List<PrayerDayEntity>
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertDocumentChunks(chunks: List<SnapshotDocumentChunkEntity>)
+
+    @Query("SELECT * FROM snapshot_document_chunks WHERE snapshotId = :snapshotId ORDER BY chunkIndex ASC")
+    suspend fun getDocumentChunks(snapshotId: String): List<SnapshotDocumentChunkEntity>
+
+    @Transaction
+    @Query("SELECT * FROM snapshots WHERE snapshotId = :snapshotId LIMIT 1")
+    suspend fun getMaterialization(snapshotId: String): SnapshotMaterialization?
+
+    @Transaction
+    @Query("""
+        SELECT snapshots.* FROM snapshots INNER JOIN snapshot_selection
+        ON snapshot_selection.activeSnapshotId = snapshots.snapshotId
+        WHERE snapshot_selection.slot = 'display'
+    """)
+    fun observeActiveMaterialization(): Flow<SnapshotMaterialization?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun setDocumentManifest(manifest: SnapshotDocumentManifestEntity)
+
+    @Transaction
+    suspend fun retainPayload(snapshotId: String, json: String) {
+        require(getDocumentChunks(snapshotId).isEmpty()) { "snapshot_document_already_retained" }
+        val chunks = snapshotDocumentChunks(snapshotId, json)
+        insertDocumentChunks(chunks)
+        setDocumentManifest(SnapshotDocumentManifestEntity(snapshotId, chunks.size))
+    }
+
 }

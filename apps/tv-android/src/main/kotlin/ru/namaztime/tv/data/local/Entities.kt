@@ -224,3 +224,39 @@ data class SnapshotSelectionEntity(
 )
 
 const val DISPLAY_SELECTION_SLOT = "display"
+
+// Keep each document row comfortably below Android CursorWindow row limits.
+// The original JSON is assembled and authenticated before any selection uses it.
+@Entity(
+    tableName = "snapshot_document_chunks",
+    primaryKeys = ["snapshotId", "chunkIndex"],
+    foreignKeys = [ForeignKey(
+        entity = SnapshotEntity::class,
+        parentColumns = ["snapshotId"],
+        childColumns = ["snapshotId"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+    indices = [Index(value = ["snapshotId"])],
+)
+data class SnapshotDocumentChunkEntity(
+    val snapshotId: String,
+    val chunkIndex: Int,
+    val content: String,
+)
+
+@Entity(
+    tableName = "snapshot_document_manifests",
+    primaryKeys = ["snapshotId"],
+    foreignKeys = [ForeignKey(
+        entity = SnapshotEntity::class,
+        parentColumns = ["snapshotId"],
+        childColumns = ["snapshotId"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+)
+data class SnapshotDocumentManifestEntity(
+    val snapshotId: String,
+    // Zero marks only rows which predate document retention. New imports must
+    // have positive counts; losing their document is corruption, not migration.
+    val chunkCount: Int,
+)

@@ -96,7 +96,7 @@ class RoomPrayerScheduleRepositoryTest {
                 .first { it != null }
             fail("expected corrupt local snapshot error")
         } catch (error: CorruptLocalSnapshotException) {
-            assertEquals("invalid_prayer_day_flags", error.code)
+            assertEquals("invalid_snapshot_content", error.code)
         }
     }
 }
