@@ -121,7 +121,7 @@ func Inspect(manifest Manifest, catalog geography.Catalog, raw, extracted []byte
 
 func parse(m Manifest, binding qualification.CatalogBinding, raw, extracted []byte) ([]domain.CandidatePrayerDay, string, error) {
 	transcriptionSHA := m.Artifact.SHA256
-	if m.ParserVersion != kbr.ParserVersion && (m.Extraction != nil || len(extracted) != 0) {
+	if m.ParserVersion != kbr.ParserVersion && m.ParserVersion != rdumulParser && (m.Extraction != nil || len(extracted) != 0) {
 		return nil, "", errors.New("unexpected separate extraction for native data format")
 	}
 	isCity := m.Review.Scope.Kind == domain.GeographicScopeCity && len(binding.Cities) == 1
@@ -131,6 +131,9 @@ func parse(m Manifest, binding qualification.CatalogBinding, raw, extracted []by
 	var days []domain.CandidatePrayerDay
 	var err error
 	switch m.ParserVersion {
+	case rdumulParser:
+		days, err = parseRDUMUL(m, binding.Cities[0], extracted)
+		transcriptionSHA = artifactSHA256(extracted)
 	case dumrt.ParserVersion:
 		if binding.Region.FederalSubjectCode != "RU-TA" || m.SourceKind != domain.ProviderKindOfficialFile {
 			return nil, "", errors.New("DUM RT locality CSV requires exact Tatarstan city scope and official_file kind")

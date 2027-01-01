@@ -4,6 +4,31 @@ This is the living execution plan. Update statuses, evidence and decisions after
 
 Status values: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`.
 
+## Ulyanovsk pilot schedule — 2027-01-01
+
+Status: DONE for the available January table.
+
+`CONFIRMED_PUBLIC` — The authority named in the retained 2026 calendar
+published [January 2027 for Ulyanovsk](https://t.me/dumul73/9952).
+[Import evidence and reproduction](fixtures/pilot/ulyanovsk-2027-01/README.md)
+bind the reviewed image and six columns to GeoNames 479123 and
+`Europe/Ulyanovsk`. All 186 values matched a second column-wise reading.
+`UNKNOWN` — later months, external endorsement and physical TV acceptance.
+
+`PROPOSAL` — Pilot 0.6.4-pilot.1 (code 11) installs the qualified city
+snapshot using the existing pilot key and authenticated 2026 predecessor
+receipt. Debug and R8 checks use the same asset. Preserve the signed 2026
+fixture for legacy setup. Do not copy its mosque approval, iqamah, Friday
+rules or August exception. No additional database or preferences migration.
+Correction requires a higher APK code and newer signed schedule.
+February 1 remains unavailable without another verified publication.
+
+Checks: exact inspection replay, publisher verification with predecessor,
+provider/qualification/signing tests and Robolectric API 28/35 initial import,
+in-place replacement, cold selection, all January dates and expiry passed.
+`CONFIRMED_RUNTIME` — On an isolated Android TV API 36 emulator the preceding
+code 10 build showed `SCHEDULE_DATE_OUTSIDE_COVERAGE` on January 1.
+
 ## R8 release/pilot evaluation (A08) — 2026-09-22
 
 Status: IN_PROGRESS.

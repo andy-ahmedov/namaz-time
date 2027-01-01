@@ -33,7 +33,7 @@ PACKAGE = "ru.namaztime.tv.r8check"
 CHECK_COMPONENT = PACKAGE + "/ru.namaztime.tv.r8check.R8AcceptanceActivity"
 MAIN_COMPONENT = PACKAGE + "/ru.namaztime.tv.MainActivity"
 REMOTE_FILES = "/sdcard/Android/data/" + PACKAGE + "/files/"
-PILOT_ASSET = "assets/pilot-local-ulyanovsk-2026-snapshot.json"
+PILOT_ASSET = "assets/pilot-local-ulyanovsk-2027-01-snapshot.json"
 EXPECTED_CHECKS = frozenset({
     "signed_snapshot_authenticity", "room_persistence_and_recovery",
     "workmanager_persisted_worker", "packaged_resources", "qr_generation",

@@ -43,6 +43,59 @@ class PilotLocalBootstrapTest {
     }
 
     @Test
+    fun currentPilotInstallsJanuaryOffline() = runTest {
+        verifyJanuary()
+    }
+
+    @Test
+    fun approved2026PilotUpgradesToQualifiedJanuary() = runTest {
+        val verifier = PilotLocalSnapshotTrust.verifier(context)
+        val old = AndroidSnapshotAssetSource(context, PILOT_LOCAL_SNAPSHOT_ASSET).read()
+        SnapshotImporter(database).importAndActivate(SnapshotActivationGate.authenticated(old, verifier))
+        assertEquals(PILOT_LOCAL_SNAPSHOT_ID, database.snapshotDao().getSelection()?.activeSnapshotId)
+        verifyJanuary()
+    }
+
+    private suspend fun verifyJanuary() {
+        val verifier = PilotLocalSnapshotTrust.verifier(context)
+        repeat(2) {
+            val bootstrapper = PilotLocalSnapshotTrust.bootstrapper(context, database, verifier)
+            bootstrapper.bootstrapIfNeeded()
+            assertEquals(
+                SnapshotBootstrapState.Ready(PilotLocalSnapshotTrust.CURRENT_ID),
+                bootstrapper.state.value,
+            )
+        }
+        val schedule = requireNotNull(
+            RoomPrayerScheduleRepository(database.snapshotDao(), verifier.selectionTrust())
+                .observeActiveSchedule().first(),
+        )
+        assertEquals("Ульяновск", schedule.mosqueName)
+        assertEquals("Europe/Ulyanovsk", schedule.timezoneId)
+        assertEquals("qualified", schedule.diagnostics?.qualification?.state)
+        assertEquals(31, schedule.days.size)
+        assertEquals("06:52", schedule.days.first().fajr)
+        assertEquals("12:59", schedule.days.first().dhuhr)
+        assertEquals("19:08", schedule.days.last().isha)
+        assertTrue(schedule.iqamahRules.isEmpty())
+        assertTrue(schedule.jumuahSessions.isEmpty())
+
+        val engine = PrayerTimeEngine()
+        val input = schedule.toTimeEngineInput()
+        for (day in 1..31) {
+            val noon = java.time.LocalDate.of(2027, 1, day).atTime(12, 0)
+                .atZone(java.time.ZoneId.of(schedule.timezoneId)).toInstant()
+            assertTrue(engine.resolve(input, noon) is PrayerTimeResolution.Available)
+        }
+        assertEquals(
+            PrayerTimeResolution.Unavailable(
+                "SCHEDULE_DATE_OUTSIDE_COVERAGE", java.time.LocalDate.of(2027, 2, 1),
+            ),
+            engine.resolve(input, Instant.parse("2027-01-31T20:00:00Z")),
+        )
+    }
+
+    @Test
     fun authenticatedPilotAssetActivatesApprovedEffectiveScheduleInRoom() = runTest {
         val verifier = PilotLocalSnapshotTrust.verifier(context)
         val bootstrapper = BundledSnapshotBootstrapper(

@@ -5,8 +5,8 @@ readonly ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 readonly APK_PATH="${1:-}"
 readonly OUTPUT_DIR="${2:-}"
 readonly EXPECTED_COMMIT="${NAMAZTIME_EXPECTED_BUILD_COMMIT:-}"
-readonly SNAPSHOT_PATH="$ROOT/apps/tv-android/src/pilot/assets/pilot-local-ulyanovsk-2026-snapshot.json"
-readonly EXPECTED_SNAPSHOT_SHA256="78233e7be3dd8ac9013ae8f44e8e2fdea587a3780b6dadabb97a290ed57ec50b"
+readonly SNAPSHOT_PATH="$ROOT/apps/tv-android/src/pilot/assets/pilot-local-ulyanovsk-2027-01-snapshot.json"
+readonly EXPECTED_SNAPSHOT_SHA256="281c10c08b06d5f72c9a3211c34be4d2de12211f71f223b13b0386dd7a726488"
 
 fail() {
   printf 'android-pilot-release-bundle: %s\n' "$*" >&2
@@ -74,7 +74,7 @@ manifest = {
     "apk_file": "$(basename "$ARTIFACT_APK")",
     "apk_sha256": "$SOURCE_APK_SHA256",
     "apk_certificate_sha256": "$CERTIFICATE_SHA256",
-    "snapshot_id": "ulyanovsk-second-cathedral-2026-pilot-local-v2",
+    "snapshot_id": "ulyanovsk-second-cathedral-pilot-local-2027-01-v1",
     "snapshot_sha256": "$SNAPSHOT_SHA256",
 }
 with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as target:

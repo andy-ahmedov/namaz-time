@@ -1,0 +1,491 @@
+{
+  "schema_version": "2.0",
+  "snapshot_id": "ulyanovsk-second-cathedral-pilot-local-2027-01-v1",
+  "data_classification": "production",
+  "generated_at": "2027-01-01T11:27:40Z",
+  "mosque": {
+    "id": "public-scope-35d8f1163b209e9c6d3efb993e1426c4",
+    "name": "Ульяновск",
+    "country_code": "RU",
+    "region": "Ульяновская область",
+    "locality": "Ульяновск",
+    "timezone": "Europe/Ulyanovsk"
+  },
+  "source": {
+    "source_id": "official-rdumul-ulyanovsk-2027-01",
+    "kind": "official_file",
+    "authority_name": "Региональное духовное управление мусульман Ульяновской области в составе ЦДУМ России",
+    "geographic_scope": "г. Ульяновск",
+    "canonical_url": "https://t.me/dumul73/9952",
+    "retrieved_at": "2027-01-01T11:23:24Z",
+    "effective_from": "2027-01-01",
+    "effective_to": "2027-01-31",
+    "raw_sha256": "68e26c50ce294cdf0ee33b06385015a292fb7f2605e1cb98d89e0058ecb2f125",
+    "parser_version": "rdumul-ulyanovsk-controlled-csv/v1",
+    "attribution": "Региональное духовное управление мусульман Ульяновской области в составе ЦДУМ России · www.rdumul.ru · https://t.me/dumul73/9952",
+    "qualification": {
+      "schema_version": "namaztime-source-qualification/v1",
+      "qualification_id": "qualification-4cef511b2a5db1c1689d4894a2883729",
+      "state": "qualified",
+      "decision_system": "namaztime:source-qualification/v1",
+      "qualified_at": "2027-01-01T11:27:26Z",
+      "authority": {
+        "id": "rdumul",
+        "name": "Региональное духовное управление мусульман Ульяновской области в составе ЦДУМ России",
+        "website": "https://rdumul.ru/",
+        "evidence_label": "CONFIRMED_PUBLIC"
+      },
+      "source_id": "official-rdumul-ulyanovsk-2027-01",
+      "source_kind": "official_file",
+      "canonical_url": "https://t.me/dumul73/9952",
+      "scope": {
+        "id": "rdumul-ulyanovsk-city",
+        "kind": "city",
+        "city_id": "city-4adcfc15932f3850d5dd5dbaa17e3a4c",
+        "region_id": "ru-uly",
+        "description": "г. Ульяновск"
+      },
+      "catalog_revision": "catalog-geonames-ru-2026-08-29-58af26706f194677",
+      "timezone": "Europe/Ulyanovsk",
+      "coverage": {
+        "from": "2027-01-01",
+        "to": "2027-01-31"
+      },
+      "fresh_through": "2027-01-31",
+      "artifact": {
+        "filename": "dumul73-9952.jpg",
+        "content_type": "image/jpeg",
+        "captured_at": "2027-01-01T11:23:24Z",
+        "byte_length": 178215,
+        "sha256": "68e26c50ce294cdf0ee33b06385015a292fb7f2605e1cb98d89e0058ecb2f125"
+      },
+      "retrieval": {
+        "url": "https://t.me/dumul73/9952",
+        "http_status": 200,
+        "content_type": "image/jpeg"
+      },
+      "parser_version": "rdumul-ulyanovsk-controlled-csv/v1",
+      "candidate_id": "candidate-53997c8c60a6022d3a91344f70f55e3a",
+      "normalized_sha256": "53997c8c60a6022d3a91344f70f55e3a370528056e6dfd62688e98451239f443",
+      "onset_sha256": "9674075204841df30d8ab7eab3c915ee963c198ce1bff8350083dcd0bfc367db",
+      "transcription_sha256": "570a16ef4449f2330949017ea596e9564bdbd393af5d726ab7a2f0f0c468dbf6",
+      "diff_sha256": "1bfc1e6a488a2b28d048773854656cbf9c50c78376429b972816198e74d37f2d",
+      "validation_sha256": "91418bd12b867dcea045f42c64c9b0964085ecb89a922845c1ebb6c9e55a910b",
+      "validated_days": 31,
+      "terms_assessment": "public_transport_no_restriction_observed",
+      "evidence": [
+        {
+          "id": "rdumul-ownership",
+          "purpose": "ownership",
+          "label": "CONFIRMED_PUBLIC",
+          "url": "https://rdumul.ru/",
+          "retrieved_at": "2026-08-20T09:35:29Z",
+          "sha256": "82045aa209e61bef7a394bcb883bfe367e760cf16aebfb8f602b56b1cc92bd21",
+          "claim": "The retained 2026 Ulyanovsk calendar names the regional authority, rdumul.ru and its Telegram channel dumul73. The January poster on that channel also prints both addresses."
+        },
+        {
+          "id": "rdumul-scope",
+          "purpose": "scope",
+          "label": "CONFIRMED_PUBLIC",
+          "url": "https://t.me/dumul73/9952",
+          "retrieved_at": "2027-01-01T11:23:24Z",
+          "sha256": "68e26c50ce294cdf0ee33b06385015a292fb7f2605e1cb98d89e0058ecb2f125",
+          "claim": "The heading explicitly names г. Ульяновск. No other settlement is included."
+        },
+        {
+          "id": "rdumul-currentness",
+          "purpose": "currentness",
+          "label": "CONFIRMED_PUBLIC",
+          "url": "https://t.me/dumul73/9952",
+          "retrieved_at": "2027-01-01T11:23:24Z",
+          "sha256": "68e26c50ce294cdf0ee33b06385015a292fb7f2605e1cb98d89e0058ecb2f125",
+          "claim": "The left column explicitly identifies January 2027, days 1 through 31."
+        },
+        {
+          "id": "rdumul-terms",
+          "purpose": "terms",
+          "label": "CONFIRMED_PUBLIC",
+          "url": "https://t.me/dumul73/9952",
+          "retrieved_at": "2027-01-01T11:23:24Z",
+          "sha256": "68e26c50ce294cdf0ee33b06385015a292fb7f2605e1cb98d89e0058ecb2f125",
+          "claim": "Public channel preview and attached timetable accessible without login. No restriction on ordinary timetable use stated on the poster."
+        },
+        {
+          "id": "rdumul-time_semantics",
+          "purpose": "time_semantics",
+          "label": "CONFIRMED_PUBLIC",
+          "url": "https://t.me/dumul73/9952",
+          "retrieved_at": "2027-01-01T11:23:24Z",
+          "sha256": "68e26c50ce294cdf0ee33b06385015a292fb7f2605e1cb98d89e0058ecb2f125",
+          "claim": "Fajr onset, sunrise, Dhuhr onset, Asr, Maghrib and Isha. Zenith, the Suhur precaution and collective Dhuhr at 13:15 do not set these times."
+        },
+        {
+          "id": "rdumul-value_comparison",
+          "purpose": "value_comparison",
+          "label": "CONFIRMED_PUBLIC",
+          "url": "https://t.me/dumul73/9952",
+          "retrieved_at": "2027-01-01T11:23:24Z",
+          "sha256": "68e26c50ce294cdf0ee33b06385015a292fb7f2605e1cb98d89e0058ecb2f125",
+          "claim": "Read six daily fields from the January JPEG. Checked dates across the month and hour transitions against the onset transcription."
+        }
+      ],
+      "comparisons": [
+        {
+          "evidence_id": "rdumul-value_comparison",
+          "day": {
+            "date": "2027-01-01",
+            "fajr": "06:52",
+            "sunrise": "09:05",
+            "dhuhr": "12:59",
+            "asr": "14:48",
+            "maghrib": "16:40",
+            "isha": "18:27"
+          }
+        },
+        {
+          "evidence_id": "rdumul-value_comparison",
+          "day": {
+            "date": "2027-01-11",
+            "fajr": "06:50",
+            "sunrise": "09:00",
+            "dhuhr": "13:04",
+            "asr": "15:00",
+            "maghrib": "16:54",
+            "isha": "18:38"
+          }
+        },
+        {
+          "evidence_id": "rdumul-value_comparison",
+          "day": {
+            "date": "2027-01-15",
+            "fajr": "06:48",
+            "sunrise": "08:56",
+            "dhuhr": "13:05",
+            "asr": "15:07",
+            "maghrib": "17:01",
+            "isha": "18:43"
+          }
+        },
+        {
+          "evidence_id": "rdumul-value_comparison",
+          "day": {
+            "date": "2027-01-26",
+            "fajr": "06:38",
+            "sunrise": "08:42",
+            "dhuhr": "13:08",
+            "asr": "15:26",
+            "maghrib": "17:21",
+            "isha": "19:00"
+          }
+        },
+        {
+          "evidence_id": "rdumul-value_comparison",
+          "day": {
+            "date": "2027-01-31",
+            "fajr": "06:31",
+            "sunrise": "08:34",
+            "dhuhr": "13:09",
+            "asr": "15:35",
+            "maghrib": "17:31",
+            "isha": "19:08"
+          }
+        }
+      ],
+      "unknowns": [
+        "Publication cadence and coverage beyond January are unverified.",
+        "No mosque-specific iqamah or Jumuah policy is established by this table."
+      ],
+      "sha256": "4cef511b2a5db1c1689d4894a28837297f8b07541e491f65dcfe192081e985bf"
+    }
+  },
+  "coverage": {
+    "from": "2027-01-01",
+    "to": "2027-01-31"
+  },
+  "prayer_days": [
+    {
+      "date": "2027-01-01",
+      "fajr": "06:52",
+      "sunrise": "09:05",
+      "dhuhr": "12:59",
+      "asr": "14:48",
+      "maghrib": "16:40",
+      "isha": "18:27"
+    },
+    {
+      "date": "2027-01-02",
+      "fajr": "06:52",
+      "sunrise": "09:04",
+      "dhuhr": "13:00",
+      "asr": "14:49",
+      "maghrib": "16:42",
+      "isha": "18:28"
+    },
+    {
+      "date": "2027-01-03",
+      "fajr": "06:52",
+      "sunrise": "09:04",
+      "dhuhr": "13:00",
+      "asr": "14:50",
+      "maghrib": "16:43",
+      "isha": "18:29"
+    },
+    {
+      "date": "2027-01-04",
+      "fajr": "06:52",
+      "sunrise": "09:04",
+      "dhuhr": "13:01",
+      "asr": "14:51",
+      "maghrib": "16:44",
+      "isha": "18:30"
+    },
+    {
+      "date": "2027-01-05",
+      "fajr": "06:52",
+      "sunrise": "09:03",
+      "dhuhr": "13:01",
+      "asr": "14:52",
+      "maghrib": "16:45",
+      "isha": "18:31"
+    },
+    {
+      "date": "2027-01-06",
+      "fajr": "06:52",
+      "sunrise": "09:03",
+      "dhuhr": "13:02",
+      "asr": "14:53",
+      "maghrib": "16:47",
+      "isha": "18:32"
+    },
+    {
+      "date": "2027-01-07",
+      "fajr": "06:51",
+      "sunrise": "09:03",
+      "dhuhr": "13:02",
+      "asr": "14:55",
+      "maghrib": "16:48",
+      "isha": "18:33"
+    },
+    {
+      "date": "2027-01-08",
+      "fajr": "06:51",
+      "sunrise": "09:02",
+      "dhuhr": "13:03",
+      "asr": "14:56",
+      "maghrib": "16:50",
+      "isha": "18:34"
+    },
+    {
+      "date": "2027-01-09",
+      "fajr": "06:51",
+      "sunrise": "09:01",
+      "dhuhr": "13:03",
+      "asr": "14:57",
+      "maghrib": "16:51",
+      "isha": "18:35"
+    },
+    {
+      "date": "2027-01-10",
+      "fajr": "06:50",
+      "sunrise": "09:01",
+      "dhuhr": "13:03",
+      "asr": "14:59",
+      "maghrib": "16:53",
+      "isha": "18:37"
+    },
+    {
+      "date": "2027-01-11",
+      "fajr": "06:50",
+      "sunrise": "09:00",
+      "dhuhr": "13:04",
+      "asr": "15:00",
+      "maghrib": "16:54",
+      "isha": "18:38"
+    },
+    {
+      "date": "2027-01-12",
+      "fajr": "06:49",
+      "sunrise": "08:59",
+      "dhuhr": "13:04",
+      "asr": "15:02",
+      "maghrib": "16:56",
+      "isha": "18:39"
+    },
+    {
+      "date": "2027-01-13",
+      "fajr": "06:49",
+      "sunrise": "08:58",
+      "dhuhr": "13:05",
+      "asr": "15:03",
+      "maghrib": "16:57",
+      "isha": "18:41"
+    },
+    {
+      "date": "2027-01-14",
+      "fajr": "06:48",
+      "sunrise": "08:57",
+      "dhuhr": "13:05",
+      "asr": "15:05",
+      "maghrib": "16:59",
+      "isha": "18:42"
+    },
+    {
+      "date": "2027-01-15",
+      "fajr": "06:48",
+      "sunrise": "08:56",
+      "dhuhr": "13:05",
+      "asr": "15:07",
+      "maghrib": "17:01",
+      "isha": "18:43"
+    },
+    {
+      "date": "2027-01-16",
+      "fajr": "06:47",
+      "sunrise": "08:55",
+      "dhuhr": "13:06",
+      "asr": "15:08",
+      "maghrib": "17:02",
+      "isha": "18:45"
+    },
+    {
+      "date": "2027-01-17",
+      "fajr": "06:46",
+      "sunrise": "08:54",
+      "dhuhr": "13:06",
+      "asr": "15:10",
+      "maghrib": "17:04",
+      "isha": "18:46"
+    },
+    {
+      "date": "2027-01-18",
+      "fajr": "06:46",
+      "sunrise": "08:53",
+      "dhuhr": "13:06",
+      "asr": "15:11",
+      "maghrib": "17:06",
+      "isha": "18:48"
+    },
+    {
+      "date": "2027-01-19",
+      "fajr": "06:45",
+      "sunrise": "08:52",
+      "dhuhr": "13:07",
+      "asr": "15:13",
+      "maghrib": "17:08",
+      "isha": "18:49"
+    },
+    {
+      "date": "2027-01-20",
+      "fajr": "06:44",
+      "sunrise": "08:51",
+      "dhuhr": "13:07",
+      "asr": "15:15",
+      "maghrib": "17:10",
+      "isha": "18:51"
+    },
+    {
+      "date": "2027-01-21",
+      "fajr": "06:43",
+      "sunrise": "08:49",
+      "dhuhr": "13:07",
+      "asr": "15:17",
+      "maghrib": "17:12",
+      "isha": "18:52"
+    },
+    {
+      "date": "2027-01-22",
+      "fajr": "06:42",
+      "sunrise": "08:48",
+      "dhuhr": "13:08",
+      "asr": "15:18",
+      "maghrib": "17:13",
+      "isha": "18:54"
+    },
+    {
+      "date": "2027-01-23",
+      "fajr": "06:41",
+      "sunrise": "08:47",
+      "dhuhr": "13:08",
+      "asr": "15:20",
+      "maghrib": "17:15",
+      "isha": "18:55"
+    },
+    {
+      "date": "2027-01-24",
+      "fajr": "06:40",
+      "sunrise": "08:45",
+      "dhuhr": "13:08",
+      "asr": "15:22",
+      "maghrib": "17:17",
+      "isha": "18:57"
+    },
+    {
+      "date": "2027-01-25",
+      "fajr": "06:39",
+      "sunrise": "08:44",
+      "dhuhr": "13:08",
+      "asr": "15:24",
+      "maghrib": "17:19",
+      "isha": "18:58"
+    },
+    {
+      "date": "2027-01-26",
+      "fajr": "06:38",
+      "sunrise": "08:42",
+      "dhuhr": "13:08",
+      "asr": "15:26",
+      "maghrib": "17:21",
+      "isha": "19:00"
+    },
+    {
+      "date": "2027-01-27",
+      "fajr": "06:37",
+      "sunrise": "08:41",
+      "dhuhr": "13:09",
+      "asr": "15:27",
+      "maghrib": "17:23",
+      "isha": "19:02"
+    },
+    {
+      "date": "2027-01-28",
+      "fajr": "06:35",
+      "sunrise": "08:39",
+      "dhuhr": "13:09",
+      "asr": "15:29",
+      "maghrib": "17:25",
+      "isha": "19:03"
+    },
+    {
+      "date": "2027-01-29",
+      "fajr": "06:34",
+      "sunrise": "08:38",
+      "dhuhr": "13:09",
+      "asr": "15:31",
+      "maghrib": "17:27",
+      "isha": "19:05"
+    },
+    {
+      "date": "2027-01-30",
+      "fajr": "06:33",
+      "sunrise": "08:36",
+      "dhuhr": "13:09",
+      "asr": "15:33",
+      "maghrib": "17:29",
+      "isha": "19:07"
+    },
+    {
+      "date": "2027-01-31",
+      "fajr": "06:31",
+      "sunrise": "08:34",
+      "dhuhr": "13:09",
+      "asr": "15:35",
+      "maghrib": "17:31",
+      "isha": "19:08"
+    }
+  ],
+  "integrity": {
+    "canonical_sha256": "d3460a22754e0387b118f8fbbaf5c55a17a84454f831bcf49c3ffcad46dedd4e",
+    "signing_key_id": "pilot-local-schedule-2026-02",
+    "signature_ed25519_base64": "Q/9orDbeAaRXTjEBY7aHTLuoF3ud8kc3QAysbtCBAsNzpu4SZ4U1LNaX/xQsAdcsHOCHMJgCxgPVv8huS2P/BQ=="
+  }
+}

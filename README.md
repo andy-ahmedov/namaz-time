@@ -90,8 +90,13 @@ NAMAZTIME_PILOT_SIGNING_PROPERTIES=/home/andy/.config/namaztime/pilot-signing.pr
 make build-android-pilot
 ```
 
-Текущая pilot-версия — `0.6.3-pilot.1` (`versionCode=10`). Команда допускает
-только чистый Git checkpoint, проверяет встроенные variant/commit/state,
+Текущая pilot-версия — `0.6.4-pilot.1` (`versionCode=11`). В pilot и debug
+включено [расписание РДУМ для Ульяновска на 1–31 января 2027](fixtures/pilot/ulyanovsk-2027-01/README.md).
+При обновлении с версии 2026 года оставьте приложение и его данные на месте.
+Городское расписание содержит времена начала молитв и восход. Настройки икамата
+на устройстве сохраняются. Отдельных сеансов Джума в этом источнике нет.
+
+Команда допускает только чистый Git checkpoint, проверяет встроенные variant/commit/state,
 сертификат и signed snapshot и создаёт вне репозитория versioned handover
 bundle с APK, SHA-256 и JSON manifest. Версии задаются только в
 `apps/tv-android/version.properties`; APK-файлы и ключи в Git не добавляются.
@@ -165,13 +170,13 @@ receipt реализованы без production private key. Эти KMS/trust �
 относятся к будущему remote-managed режиму. D-015 выбирает для первой мечети
 подписанную APK с подписанным встроенным расписанием и ручные USB-обновления;
 домен, API, Google Play и cloud KMS для этого не нужны.
-T022 переводит `pilot-local` сборку на реальный утверждённый
+T022 перевёл `pilot-local` сборку на реальный утверждённый
 effective schedule Ульяновска 2026. Snapshot проходит canonical Ed25519
 проверку и атомарный Room import. Следующий offline snapshot может безопасно
 заменить известного predecessor только с более поздним подписанным временем;
 отказ оставляет last-known-good активным. Порядок USB-установки, APK signing и
 snapshot signing описан в `PILOT_SIDELOAD_RUNBOOK.md`. D-014 принят:
-после 31 декабря 2026 нет скрытого расчёта — показывается безопасное состояние
+за пределами подписанного периода показывается состояние
 «Расписание недоступно».
 T022 также заменяет технические заглушки настроек на проекцию активного Room
 snapshot: мечеть, provenance/approval, +5 икамат, пятничная Джума, кампании и

@@ -12,16 +12,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ru.namaztime.tv.data.local.NamazDatabase
 import ru.namaztime.tv.data.local.SnapshotImporter
-import ru.namaztime.tv.data.local.SnapshotReplacementPolicy
 import ru.namaztime.tv.data.local.SnapshotSelectionGuard
-import ru.namaztime.tv.data.snapshot.AndroidSnapshotAssetSource
 import ru.namaztime.tv.data.snapshot.BundledSnapshotBootstrapper
-import ru.namaztime.tv.data.snapshot.PILOT_LOCAL_SNAPSHOT_ASSET
-import ru.namaztime.tv.data.snapshot.PILOT_LOCAL_PREDECESSOR_SNAPSHOT_IDS
-import ru.namaztime.tv.data.snapshot.PILOT_LOCAL_SNAPSHOT_ID
-import ru.namaztime.tv.data.snapshot.PILOT_LOCAL_SNAPSHOT_ID_PREFIX
 import ru.namaztime.tv.data.snapshot.PilotLocalSnapshotTrust
-import ru.namaztime.tv.data.snapshot.SnapshotActivationGate
 import ru.namaztime.tv.presentation.NamazTvApp
 import ru.namaztime.tv.presentation.DeviceSetupViewModel
 import ru.namaztime.tv.presentation.OperatorPreferencesViewModel
@@ -78,25 +71,7 @@ class MainActivity : ComponentActivity() {
             },
         )[DeviceSetupViewModel::class.java]
         val bootstrapper = if (pilotLocalVerifier != null) {
-            BundledSnapshotBootstrapper(
-                selectionGuard = SnapshotSelectionGuard(
-                    database,
-                    pilotLocalVerifier.selectionTrust(),
-                ),
-                importer = SnapshotImporter(database),
-                assetSource = AndroidSnapshotAssetSource(
-                    applicationContext,
-                    PILOT_LOCAL_SNAPSHOT_ASSET,
-                ),
-                activationGate = { bytes ->
-                    SnapshotActivationGate.authenticated(bytes, pilotLocalVerifier)
-                },
-                replacementPolicy = SnapshotReplacementPolicy.pilotLocal(
-                    currentSnapshotId = PILOT_LOCAL_SNAPSHOT_ID,
-                    predecessorSnapshotIds = PILOT_LOCAL_PREDECESSOR_SNAPSHOT_IDS,
-                    snapshotIdPrefix = PILOT_LOCAL_SNAPSHOT_ID_PREFIX,
-                ),
-            )
+            PilotLocalSnapshotTrust.bootstrapper(applicationContext, database, pilotLocalVerifier)
         } else {
             BundledSnapshotBootstrapper(
                 selectionGuard = SnapshotSelectionGuard(database),

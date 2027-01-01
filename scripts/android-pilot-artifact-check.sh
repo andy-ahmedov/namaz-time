@@ -89,6 +89,7 @@ fi
 
 unzip -Z1 "$APK_PATH" > "$TMP_DIR/entries.txt"
 for required_asset in \
+  assets/pilot-local-ulyanovsk-2027-01-snapshot.json \
   assets/pilot-local-ulyanovsk-2026-snapshot.json \
   assets/pilot-local-production-trust-bundle.json \
   assets/pilot-local-production-trust-bundle-previous.json \
@@ -96,6 +97,9 @@ for required_asset in \
   assets/pilot-local-test-trust-bundle.json; do
   grep -Fxq "$required_asset" "$TMP_DIR/entries.txt" ||
     fail "required authenticated pilot asset is missing: $required_asset"
+  unzip -p "$APK_PATH" "$required_asset" > "$TMP_DIR/packaged-asset"
+  cmp -s "$TMP_DIR/packaged-asset" "$ROOT/apps/tv-android/src/pilot/$required_asset" ||
+    fail "packaged pilot asset differs from the reviewed file: $required_asset"
 done
 
 readonly APK_SHA256="$(sha256sum "$APK_PATH" | cut -d ' ' -f 1)"

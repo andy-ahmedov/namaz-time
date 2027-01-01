@@ -52,8 +52,6 @@ import ru.namaztime.tv.data.local.SnapshotImporter
 import ru.namaztime.tv.data.local.SnapshotSelectionGuard
 import ru.namaztime.tv.data.local.SnapshotSelectionResolution
 import ru.namaztime.tv.data.local.matchesPayload
-import ru.namaztime.tv.data.snapshot.PILOT_LOCAL_SNAPSHOT_ASSET
-import ru.namaztime.tv.data.snapshot.PILOT_LOCAL_SNAPSHOT_ID
 import ru.namaztime.tv.data.snapshot.PilotLocalSnapshotTrust
 import ru.namaztime.tv.data.snapshot.SnapshotActivationGate
 import ru.namaztime.tv.data.snapshot.SnapshotAuthenticityException
@@ -171,7 +169,7 @@ private class R8AcceptanceChecks(private val context: Context) {
         val original = pilotBytes()
         val verifier = PilotLocalSnapshotTrust.verifier(context)
         val verified = verifier.verifyAndDecode(original).payload
-        requireCheck(verified.snapshotId == PILOT_LOCAL_SNAPSHOT_ID, "unexpected_pilot_snapshot")
+        requireCheck(verified.snapshotId == PilotLocalSnapshotTrust.CURRENT_ID, "unexpected_pilot_snapshot")
         requireCheck(verified == SnapshotDecoder.decode(original), "decoded_snapshot_mismatch")
         val document = Json.parseToJsonElement(original.decodeToString()).jsonObject
         val mosque = document.getValue("mosque").jsonObject
@@ -365,7 +363,7 @@ private class R8AcceptanceChecks(private val context: Context) {
         Configuration(context.resources.configuration).apply { setLocale(locale) },
     )
 
-    private fun pilotBytes(): ByteArray = context.assets.open(PILOT_LOCAL_SNAPSHOT_ASSET).use { it.readBytes() }
+    private fun pilotBytes(): ByteArray = context.assets.open(PilotLocalSnapshotTrust.CURRENT_ASSET).use { it.readBytes() }
 
     private fun writeReport(status: String, errorCode: String? = null) {
         val document = buildJsonObject {

@@ -1,7 +1,7 @@
 # Offline pilot installation and updates
 
 This runbook is for the first mosque pilot selected in D-001. It deliberately
-uses a signed APK copied by USB and an approved schedule bundled in that APK.
+uses a signed APK copied by USB and a verified schedule bundled in that APK.
 It needs no domain, public API, Google Play release, remote administration or
 cloud KMS.
 
@@ -53,9 +53,16 @@ certificate, snapshot or trust assets differ. Debug uses the separate
 `ru.namaztime.tv.debug` application ID and debug key, so it cannot accidentally
 occupy the retained mosque application's identity.
 
-The current handover version is `0.6.2-pilot.1` with `versionCode=9`. Version
-values come only from `apps/tv-android/version.properties`; do not hand-edit an
-APK filename or manifest to simulate another build.
+The current handover version is `0.6.4-pilot.1` with `versionCode=11`.
+The [January 2027 schedule](fixtures/pilot/ulyanovsk-2027-01/README.md)
+uses the regional authority’s city table. Diagnostics should show Ulyanovsk,
+Europe/Ulyanovsk and qualified coverage through January 31. The 2026
+mosque approval and its signed iqamah and Friday rules expired with that
+schedule. Device settings persist. Without a verified successor, February 1
+shows schedule unavailable.
+
+Read version values from `apps/tv-android/version.properties`. Keep the
+generated APK filename and handover manifest together.
 
 ## Device-local image selection
 
@@ -73,14 +80,14 @@ USB drive or revoking the source URI does not remove the displayed local copy.
 1. Commit the intended source and documentation, and confirm the working tree
    is clean. Run `make build-android-pilot`; it verifies the application ID,
    Android version/build identity, signature, certificate fingerprint and all
-   four authenticated schedule/trust assets.
+   authenticated schedule/trust assets.
 2. Run `sha256sum -c` against the generated `.sha256` file. Copy the exact APK,
    `.sha256` and `.manifest.json` files to the USB handover media.
 3. For the first install, confirm that `ru.namaztime.tv` is not already present.
    For an intentional update, keep the existing app and use the update flow
    below.
-4. Open NamazTime, verify the mosque name, timezone, snapshot ID, coverage end,
-   approval state and several known dates against the approved source.
+4. Open NamazTime, verify the city or mosque, timezone, snapshot ID, coverage end,
+   qualification or approval and several known dates against the original source.
 5. Reboot the TV/box and confirm that the local schedule still renders without
    network access. Record the physical device model and Android version.
 
@@ -90,7 +97,7 @@ USB drive or revoking the source URI does not remove the displayed local copy.
 2. Increase `versionCode` for every delivered APK and update the base semantic
    version or pilot sequence according to ADR 0017. Android upgrade ordering is
    controlled only by the integer code.
-3. For schedule changes, produce a new approved, signed immutable snapshot and
+3. For schedule changes, produce a new qualified or approved, signed immutable snapshot and
    bundle its public trust data. Use a new snapshot ID beginning with
    `ulyanovsk-second-cathedral-pilot-local-` and a later signed `generated_at`.
 4. Build and verify the new signed pilot APK.
@@ -101,10 +108,14 @@ USB drive or revoking the source URI does not remove the displayed local copy.
    settings remain, and the expected snapshot ID is active. In Diagnostics,
    compare version/code and variant/commit/state with the handover manifest.
 
-The client replaces only a known predecessor or this pilot snapshot family,
-requires the same timezone (and, after the initial synthetic migration, the
-same mosque), and rejects a snapshot whose signed generation time is not newer.
+Updates require a known predecessor or a member of this pilot family,
+an unchanged timezone and a later signed generation time. Family updates
+outside the explicit predecessor list also require the same display identity.
 Any rejection leaves the last-known-good Room snapshot active.
+The exact 2026 pilot IDs can migrate to the January city identity. The old
+asset remains for authenticated legacy setup. It cannot cover a 2027 date.
+To correct a release, issue a higher APK code and a newer signed snapshot
+with verified coverage. Preserve Room and device settings.
 
 ## What is deferred
 
