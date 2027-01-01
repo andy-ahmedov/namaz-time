@@ -36,6 +36,13 @@ before expiry. A remote navigation regression exercised an unattached focus
 requester at the edge of the donation filmstrip. Use lazy focus traversal and
 a stable gallery entry target. Both galleries preview on focus without writes.
 
+`CONFIRMED_RUNTIME` — A first pilot capture under concurrent emulator and
+build load measured a median 1016.7 ms interval between intended frame times
+over a 100-frame sample. A fixed delay after each wakeup accumulated lateness.
+Align each tick to the next wall-clock boundary. A deterministic test covers
+7,200 late wakeups, clock correction and rollover. Repeat signed acceptance
+on the corrected build. Refreshes can still be delayed by device scheduling.
+
 `UNKNOWN` — Physical-TV readability, scanning distance and long-term thermal
 behavior remain hardware checks. No verified February schedule is bundled.
 

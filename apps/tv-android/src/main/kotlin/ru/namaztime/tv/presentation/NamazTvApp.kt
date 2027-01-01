@@ -751,6 +751,12 @@ private fun LocalPrayerSchedule.toActiveScheduleSummaryUi(): ActiveScheduleSumma
     )
 }
 
+// A delayed frame must not push every subsequent tick later in the second.
+internal fun millisToNextDisplayTick(now: Instant, intervalMillis: Long): Long {
+    require(intervalMillis > 0)
+    return intervalMillis - Math.floorMod(now.toEpochMilli(), intervalMillis)
+}
+
 @Composable
 private fun DisplayRoute(
     schedule: LocalPrayerSchedule?,
@@ -776,8 +782,9 @@ private fun DisplayRoute(
     LaunchedEffect(clock, tickIntervalMillis) {
         if (tickIntervalMillis != null) {
             while (true) {
-                delay(tickIntervalMillis)
-                currentInstant = clock.instant()
+                val now = clock.instant()
+                currentInstant = now
+                delay(millisToNextDisplayTick(now, tickIntervalMillis))
             }
         }
     }

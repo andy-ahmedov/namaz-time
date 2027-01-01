@@ -65,6 +65,21 @@ class NamazTvAppSnapshotRecoveryTest {
     }
 
     @Test
+    fun clockRealignsAfterLateFramesAndClockCorrections() {
+        val midnight = Instant.parse("2027-01-31T20:00:00Z")
+        assertEquals(1L, millisToNextDisplayTick(midnight.minusMillis(1), 1_000))
+        assertEquals(1_000L, millisToNextDisplayTick(midnight, 1_000))
+        assertEquals(233L, millisToNextDisplayTick(midnight.plusMillis(267), 250))
+        var now = midnight
+        repeat(7_200) { elapsed ->
+            val tick = now.plusMillis(millisToNextDisplayTick(now, 1_000))
+            assertEquals(midnight.plusSeconds(elapsed + 1L), tick)
+            now = tick.plusMillis(17)
+        }
+        assertEquals(900L, millisToNextDisplayTick(now.minusSeconds(120).plusMillis(83), 1_000))
+    }
+
+    @Test
     fun failedProjectionBeforeBootstrapRetriesWhenVerifiedPreviousBecomesReady() {
         assertBootstrapRecovers(
             CorruptLocalSnapshotException("invalid_snapshot_content"),
