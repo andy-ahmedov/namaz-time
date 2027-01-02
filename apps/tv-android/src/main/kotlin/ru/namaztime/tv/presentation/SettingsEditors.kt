@@ -479,7 +479,6 @@ internal fun QrSettingsEditor(
                 state = preview,
                 qrSize = if (compact) 132.dp else 174.dp,
                 modifier = Modifier.width(if (compact) 180.dp else 218.dp),
-                compact = true,
             )
         }
     }

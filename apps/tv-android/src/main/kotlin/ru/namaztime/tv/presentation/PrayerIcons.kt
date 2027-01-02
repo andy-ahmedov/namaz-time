@@ -101,7 +101,7 @@ internal fun PrayerIcon(
                 drawCircle(tint, radius, center, style = stroke)
                 rays(
                     origin = center,
-                    angles = (0 until 12).map { it * 30f },
+                    angles = (0 until 8).map { it * 45f },
                     rayStart = radius * 1.48f,
                     rayEnd = radius * 1.88f,
                 )

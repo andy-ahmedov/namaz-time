@@ -535,7 +535,8 @@ class NamazTvAppUiTest {
         }
 
         compose.onNodeWithText("Синтетическая демонстрационная мечеть").assertExists()
-        compose.onNodeWithText("Азан").assertExists()
+        compose.onNodeWithText("Расписание намазов").assertExists()
+        compose.onNodeWithText("Азан").assertDoesNotExist()
         compose.onNodeWithText("Икамат").assertDoesNotExist()
         listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha").forEach { prayer ->
             compose.onNodeWithTag("$PRAYER_ROW_TEST_TAG_PREFIX$prayer").assertExists()
@@ -1010,8 +1011,8 @@ class NamazTvAppUiTest {
         assertTrue(settingsWidth >= rootWidth * 0.039f)
         assertTrue(settingsWidth <= rootWidth * 0.044f)
         assertTrue(settingsRightMargin >= rootWidth * 0.018f)
-        assertTrue(settingsRightMargin <= rootWidth * 0.024f)
-        assertTrue(settingsTopMargin >= rootHeight * 0.045f)
+        assertTrue(settingsRightMargin <= rootWidth * 0.029f)
+        assertTrue(settingsTopMargin >= rootHeight * 0.041f)
         assertTrue(settingsTopMargin <= rootHeight * 0.055f)
     }
 
@@ -1043,23 +1044,23 @@ class NamazTvAppUiTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
-    fun nextPrayerWatermarkUsesFullCardCoordinatesWithoutObscuringLongTitle() {
-        assertWatermarkUsesFullCardCoordinates()
+    fun nextPrayerLanternClearsPrayerTitleWithoutObscuringLongTitle() {
+        assertLanternClearsPrayerTitle()
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "w1280dp-h720dp-land-mdpi")
-    fun nextPrayerWatermarkUsesFullCardCoordinatesAt720p() {
-        assertWatermarkUsesFullCardCoordinates()
+    fun nextPrayerLanternClearsPrayerTitleAt720p() {
+        assertLanternClearsPrayerTitle()
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "w1280dp-h720dp-land-xxhdpi")
-    fun nextPrayerWatermarkUsesFullCardCoordinatesAt4kDensity() {
-        assertWatermarkUsesFullCardCoordinates()
+    fun nextPrayerLanternClearsPrayerTitleAt4kDensity() {
+        assertLanternClearsPrayerTitle()
     }
 
-    private fun assertWatermarkUsesFullCardCoordinates() {
+    private fun assertLanternClearsPrayerTitle() {
         compose.setContentWithImmediateSchedulePreparation {
             NamazTvApp(
                 operatorPreferencesRepository = FakeOperatorPreferencesRepository(),
@@ -1088,10 +1089,9 @@ class NamazTvAppUiTest {
             .assertTextEquals("Фаджр · завтра")
             .getUnclippedBoundsInRoot()
 
-        assertEquals(card.left, watermark.left)
-        assertEquals(card.top, watermark.top)
-        assertEquals(card.right, watermark.right)
-        assertEquals(card.bottom, watermark.bottom)
+        assertTrue(watermark.left > card.left && watermark.top >= card.top)
+        assertTrue(watermark.right <= longTitle.left && watermark.bottom < card.bottom)
+        assertTrue(watermark.right - watermark.left >= 18.dp)
         assertTrue(longTitle.left >= card.left && longTitle.right <= card.right)
         assertTrue(longTitle.top >= card.top && longTitle.bottom <= card.bottom)
     }
@@ -1295,12 +1295,12 @@ class NamazTvAppUiTest {
             )
         }
 
-        assertReferenceBounds(MAIN_DISPLAY_COMPOSITION_TAG, 109f, 27f, 861f, 513f)
-        assertReferenceBounds(NEXT_EVENT_CARD_TAG, 109f, 121f, 377f, 311f)
-        assertReferenceBounds(LOCAL_CLOCK_CARD_TAG, 109f, 319f, 377f, 447f)
-        assertReferenceBounds(PRAYER_LIST_CARD_TAG, 385f, 121f, 652f, 447f)
-        assertReferenceBounds(IQAMAH_STRIP_TAG, 109f, 463f, 652f, 515f)
-        assertReferenceBounds(QR_CAMPAIGN_PANEL_TAG, 660f, 121f, 862f, 515f)
+        assertReferenceBounds(MAIN_DISPLAY_COMPOSITION_TAG, 102f, 27f, 858f, 513f)
+        assertReferenceBounds(NEXT_EVENT_CARD_TAG, 102f, 119f, 366f, 309f)
+        assertReferenceBounds(LOCAL_CLOCK_CARD_TAG, 102f, 316f, 366f, 448f)
+        assertReferenceBounds(PRAYER_LIST_CARD_TAG, 373f, 119f, 636f, 448f)
+        assertReferenceBounds(IQAMAH_STRIP_TAG, 102f, 461f, 636f, 513f)
+        assertReferenceBounds(QR_CAMPAIGN_PANEL_TAG, 643f, 119f, 858f, 513f)
 
         val prayerCard = compose.onNodeWithTag(PRAYER_LIST_CARD_TAG).getUnclippedBoundsInRoot()
         val highlight = compose.onNodeWithTag("${PRAYER_ROW_TEST_TAG_PREFIX}asr")
@@ -1514,7 +1514,7 @@ class NamazTvAppUiTest {
         compose.onNodeWithTag(QR_ORNAMENT_DIVIDER_TAG).assertIsDisplayed()
         compose.onNodeWithTag(QR_ELEGANT_FRAME_TAG).assertIsDisplayed()
         compose.onNodeWithTag("qr-center-brand-badge").assertDoesNotExist()
-        compose.onNodeWithTag(QR_SUPPORT_ICON_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(QR_BOTTOM_ORNAMENT_TAG).assertDoesNotExist()
         compose.onNodeWithText("На ремонт мечети").assertIsDisplayed()
         compose.onNodeWithText("Спешите к благому — садака приносит пользу людям.")
             .assertIsDisplayed()

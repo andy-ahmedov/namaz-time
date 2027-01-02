@@ -736,3 +736,34 @@ reproduced a decode failure with fractional pitch. From three pixels per
 module, the renderer distributes the remainder across the symbol, preserving
 the four-module quiet zone without a second white border. The 1920×1080
 default donation QR uses this path. Error correction and payload never change.
+
+## Schedule references, 2027-01-02
+
+`CONFIRMED_PUBLIC` — The product owner supplied two screenshots and explicitly
+requested close visual reproduction under ADR 0014. The three-column reference
+has SHA-256 `6d6f0900ef39d839b5823ef614bc4011e194e387049640b17a24e1ced7b8d5c5`.
+The right-side reference has SHA-256
+`dc922837bd25ad17567b663735f2d56d1ee1d100957b7fa8127df83a14c96a88`.
+The images stay outside Git. Only their appearance informs the layout.
+The mosque identity, civil date, event, times, QR destination and campaign copy
+continue to come from the local application state.
+
+`PROPOSAL` — These references replace the earlier T044–T048 schedule styling.
+Both layouts share charcoal glass, gold dividers, a hanging lantern, calendar,
+tabular clock digits and a highlighted next row. Both display seconds. Only the
+compact layout reduces their size. The settings gear retains D-pad focus and
+Back behavior. The background choice and transparency preference persist.
+For the standard schedule with Winter twilight, the sky is shaded separately
+and a single small filtered copy of the bundled image softens the area behind
+the cards. A fully transparent card leaves the original background visible.
+
+- Standard at 960×540 dp places the timer above the clock on the left,
+  the timetable in the middle and the optional campaign on the right.
+  Without iqamah the schedule has one title and aligned times. The column
+  headings and status strip return with applicable enabled iqamah. Independent
+  source warnings keep their space. The campaign illustration yields to any
+  operator message below the QR.
+- Compact keeps the left half clear. A horizontal campaign below the equal
+  columns places the framed QR beside the campaign text and rosette. Without
+  a campaign the timetable and clock area expand vertically. The code keeps
+  the existing raster, contrast, payload validation and quiet zone.

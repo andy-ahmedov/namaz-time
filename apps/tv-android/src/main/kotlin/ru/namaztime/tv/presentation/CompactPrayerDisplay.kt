@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -39,9 +37,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -72,16 +67,16 @@ internal fun CompactPrayerDisplay(
         val scale = maxHeight.value / 540f
         val safe = TvSafeFrameInsets.forSize(maxWidth, maxHeight)
         val left = maxWidth / 2 + SCREEN_RETENTION_SHIFT_BUDGET + 2.dp
-        val top = safe.vertical + SCREEN_RETENTION_SHIFT_BUDGET
+        val top = safe.vertical + SCREEN_RETENTION_SHIFT_BUDGET - (3 * scale).dp
         val railWidth = maxWidth - left - safe.horizontal - SCREEN_RETENTION_SHIFT_BUDGET
-        val railHeight = maxHeight - top - (36 * scale).dp
+        val railHeight = maxHeight - top - (37 * scale).dp
         val metrics = MainDisplayMetrics.forHeight(maxHeight)
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
         val campaignMetrics = state.campaign?.let { campaign ->
             val qrSize = maxOf((112 * scale).dp, with(density) { (campaign.qrCode.moduleCount * 2).toDp() })
             val textWidth = with(density) { (railWidth - qrSize - (52 * scale).dp).roundToPx() }
-            val titleSize = (if (campaign.title.length > 55) 12 else 21) * scale
+            val titleSize = (if (campaign.title.length > 55) 12 else 19) * scale
             val subtitleSize = when {
                 campaign.subtitle.orEmpty().count { it == '\n' } >= 3 -> 12
                 campaign.subtitle.orEmpty().length > 100 -> 13
@@ -94,7 +89,7 @@ internal fun CompactPrayerDisplay(
             val titleHeight = maxOf((29 * scale).dp, height(campaign.title, titleSize))
             val subtitleHeight = campaign.subtitle?.let { height(it, subtitleSize) } ?: 0.dp
             CompactCampaignMetrics(qrSize, titleSize, titleHeight, subtitleSize,
-                maxOf((137 * scale).dp, qrSize + (24 * scale).dp,
+                maxOf((138 * scale).dp, qrSize + (24 * scale).dp,
                     titleHeight + subtitleHeight + (54 * scale).dp))
         }
         Column(
@@ -107,31 +102,22 @@ internal fun CompactPrayerDisplay(
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(
                         Modifier.testTag(BRAND_PILL_TEST_TAG)
-                            .background(CompactVisualStyle.surfaceStrong.copy(alpha = .76f).scheduleBlockColor(), RoundedCornerShape(50))
-                            .border(.5.dp, CompactVisualStyle.surfaceOutline, RoundedCornerShape(50))
-                            .padding(horizontal = (12 * scale).dp, vertical = (3 * scale).dp),
+                            .background(ScheduleVisualStyle.surfaceStrong.copy(alpha = .76f).scheduleBlockColor(), RoundedCornerShape(50))
+                            .border(.5.dp, ScheduleVisualStyle.surfaceOutline, RoundedCornerShape(50))
+                            .padding(horizontal = (12 * scale).dp, vertical = (2 * scale).dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy((5 * scale).dp),
                     ) {
-                        BrandMark(Modifier.size((18 * scale).dp), tint = CompactVisualStyle.accent)
-                        Text("NamazTime", color = CompactVisualStyle.textPrimary,
+                        BrandMark(Modifier.size((18 * scale).dp), tint = ScheduleVisualStyle.accent)
+                        Text("NamazTime", color = ScheduleVisualStyle.textPrimary,
                             fontSize = (13 * scale).sp, lineHeight = (15 * scale).sp)
                     }
-                    FittedDisplayText(compactMosqueIdentityPresentation(state.mosqueName), MOSQUE_NAME_TEST_TAG, 34 * scale,
-                        Modifier.fillMaxWidth().weight(1f).padding(horizontal = (42 * scale).dp).semantics { heading() },
-                        weight = FontWeight.SemiBold, maxLines = 2, minSize = 18 * scale,
-                        accessibilityDescription = state.mosqueName, lineHeightMultiplier = 1.08f)
-                    state.location?.let { location ->
-                        Row(Modifier.fillMaxWidth().height((16 * scale).dp).testTag(MOSQUE_LOCATION_ORNAMENT_TAG),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                            CompactDivider(Modifier.width((44 * scale).dp).height((6 * scale).dp),
-                                diamondPosition = OrnamentDiamondPosition.END)
-                            FittedDisplayText(location, "compact-locality", 14 * scale,
-                                Modifier.widthIn(max = (280 * scale).dp).padding(horizontal = (8 * scale).dp))
-                            CompactDivider(Modifier.width((44 * scale).dp).height((6 * scale).dp),
-                                diamondPosition = OrnamentDiamondPosition.START)
-                        }
-                    }
+                    FittedDisplayText(compactMosqueIdentityPresentation(state.mosqueName), MOSQUE_NAME_TEST_TAG, 28 * scale,
+                        Modifier.fillMaxWidth().weight(1f).padding(horizontal = (40 * scale).dp).semantics { heading() },
+                        weight = FontWeight.SemiBold, maxLines = if (state.mosqueName.length > 32 || '\n' in state.mosqueName) 2 else 1,
+                        minSize = 18 * scale,
+                        accessibilityDescription = state.mosqueName, lineHeightMultiplier = 1.04f)
+                    state.location?.let { ScheduleLocation(it, scale, compact = true) }
                 }
                 Box(Modifier.align(Alignment.TopEnd)) {
                     SettingsButton(metrics, focusRequester, requestInitialFocus, onOpenSettings)
@@ -147,8 +133,8 @@ internal fun CompactPrayerDisplay(
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy((8 * scale).dp)) {
                 CompactScheduleCard(state, scale, Modifier.weight(1f).fillMaxHeight())
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy((6 * scale).dp)) {
-                    CompactNextCard(state, scale, Modifier.fillMaxWidth().weight(1.3f))
-                    CompactClockCard(state, scale, Modifier.fillMaxWidth().weight(1f))
+                    NextEventCard(state, scale, Modifier.fillMaxWidth().weight(1.3f), compact = true)
+                    LocalClockCard(state, scale, Modifier.fillMaxWidth().weight(1f), compact = true)
                 }
             }
             state.campaign?.let {
@@ -170,8 +156,8 @@ private fun CompactStatusChip(
         modifier = modifier
             .widthIn(max = (128 * scale).dp)
             .height((22 * scale).dp)
-            .background(CompactVisualStyle.warningSurface, shape)
-            .border(.6.dp, CompactVisualStyle.warningOutline, shape)
+            .background(ScheduleVisualStyle.warningSurface, shape)
+            .border(.6.dp, ScheduleVisualStyle.warningOutline, shape)
             .padding(horizontal = (7 * scale).dp, vertical = (2 * scale).dp)
             .testTag(COMPACT_SOURCE_STATUS_TAG)
             .semantics(mergeDescendants = true) { contentDescription = label },
@@ -206,12 +192,12 @@ private fun CompactStatusChip(
 
 @Composable
 private fun CompactScheduleCard(state: PrayerDisplayUiState, scale: Float, modifier: Modifier) {
-    val colors = CompactVisualStyle
-    CompactGlassPanel(modifier.testTag(PRAYER_LIST_CARD_TAG), radius = (14 * scale).dp) {
-        Column(Modifier.fillMaxSize().padding((6 * scale).dp)) {
+    val colors = ScheduleVisualStyle
+    ScheduleGlassPanel(modifier.testTag(PRAYER_LIST_CARD_TAG), radius = (12 * scale).dp) {
+        Column(Modifier.fillMaxSize().padding((6 * scale).dp).padding(bottom = (8 * scale).dp)) {
             FittedDisplayText(appString(R.string.compact_prayer_schedule), COMPACT_SCHEDULE_HEADING_TAG,
-                18 * scale, Modifier.fillMaxWidth().height((29 * scale).dp).semantics { heading() }, color = colors.accent)
-            CompactDivider(Modifier.fillMaxWidth().height((6 * scale).dp))
+                18 * scale, Modifier.fillMaxWidth().height((28 * scale).dp).semantics { heading() }, color = colors.accent, weight = FontWeight.SemiBold)
+            CompactDivider(Modifier.fillMaxWidth().height((8 * scale).dp))
             if (state.showIqamahOnSchedule) {
                 Row(Modifier.fillMaxWidth().height((17 * scale).dp), horizontalArrangement = Arrangement.End) {
                     FittedDisplayText(appString(R.string.adhan_column), "compact-adhan-heading", 10 * scale, Modifier.width((43 * scale).dp))
@@ -225,61 +211,23 @@ private fun CompactScheduleCard(state: PrayerDisplayUiState, scale: Float, modif
                 val description = if (state.showIqamahOnSchedule) appString(R.string.prayer_row_accessibility,
                     row.label, row.adhan, spokenIqamah, suffix)
                 else "${row.label}, ${appString(R.string.adhan_column)} ${row.adhan}$suffix"
-                Row(
-                    Modifier.fillMaxWidth().weight(1f).testTag(PRAYER_ROW_TEST_TAG_PREFIX + row.id)
-                        .then(if (row.isNextEvent) Modifier
-                            .drawBehind {
-                                val radius = (9 * scale).dp.toPx()
-                                drawRoundRect(
-                                    brush = Brush.horizontalGradient(
-                                        listOf(colors.activeLeading, colors.activeMiddle, colors.activeTrailing),
-                                        endX = size.width,
-                                    ),
-                                    cornerRadius = CornerRadius(radius),
-                                )
-                                drawRoundRect(
-                                    brush = Brush.horizontalGradient(
-                                        listOf(colors.activeGlow, Color.Transparent),
-                                        endX = size.width * .56f,
-                                    ),
-                                    cornerRadius = CornerRadius(radius),
-                                )
-                                drawRoundRect(
-                                    color = colors.activeOutline,
-                                    cornerRadius = CornerRadius(radius),
-                                    style = Stroke(.8.dp.toPx()),
-                                )
-                                drawRoundRect(
-                                    color = colors.accent,
-                                    topLeft = Offset((1.7 * scale).dp.toPx(), size.height * .18f),
-                                    size = androidx.compose.ui.geometry.Size((2.8 * scale).dp.toPx(), size.height * .64f),
-                                    cornerRadius = CornerRadius((1.4 * scale).dp.toPx()),
-                                )
-                            } else Modifier)
-                        .semantics(mergeDescendants = true) { contentDescription = description }
-                        .padding(horizontal = (7 * scale).dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy((6 * scale).dp),
-                ) {
-                    Box(
-                        Modifier
-                            .size(((if (state.showIqamahOnSchedule) 21 else 28) * scale).dp)
-                            .drawBehind {
-                                if (row.isNextEvent) drawCircle(colors.activeGlow, radius = size.minDimension * .62f)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        PrayerIcon(row.id, Modifier.fillMaxSize(), tint = colors.accent, strokeFraction = .05f)
-                    }
-                    FittedDisplayText(row.label, "compact-prayer-name-${row.id}", (if (state.showIqamahOnSchedule) 14 else 18) * scale,
-                        Modifier.weight(1f).fillMaxHeight(), align = TextAlign.Start, minSize = 11 * scale)
-                    FittedDisplayText(row.adhan, "compact-adhan-${row.id}", (if (state.showIqamahOnSchedule) 18 else 24) * scale,
-                        Modifier.width(((if (state.showIqamahOnSchedule) 43 else 64) * scale).dp).fillMaxHeight(),
-                        weight = FontWeight.SemiBold, align = TextAlign.End,
-                        minSize = (if (state.showIqamahOnSchedule) 12 else 15) * scale,
-                        lineHeightMultiplier = 1.0f)
-                    if (state.showIqamahOnSchedule) FittedDisplayText(row.iqamah ?: "—", "compact-iqamah-${row.id}", 15 * scale,
-                        Modifier.width((38 * scale).dp).fillMaxHeight(), color = colors.textSecondary, align = TextAlign.End)
+                Box(Modifier.fillMaxWidth().weight(1f).testTag(PRAYER_ROW_TEST_TAG_PREFIX + row.id)
+                    .highlightPrayer(row.isNextEvent, (7 * scale).dp)
+                    .semantics(mergeDescendants = true) { contentDescription = description }) {
+                    if (state.showIqamahOnSchedule) {
+                        Row(Modifier.fillMaxSize().padding(horizontal = (7 * scale).dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((6 * scale).dp)) {
+                            PrayerIcon(row.id, Modifier.size((21 * scale).dp), tint = colors.accent, strokeFraction = .05f)
+                            val tint = if (row.isNextEvent) colors.accent else colors.textPrimary
+                            FittedDisplayText(row.label, "compact-prayer-name-${row.id}", 14 * scale,
+                                Modifier.weight(1f).fillMaxHeight(), align = TextAlign.Start, color = tint, minSize = 11 * scale)
+                            FittedDisplayText(row.adhan, "compact-adhan-${row.id}", 18 * scale,
+                                Modifier.width((43 * scale).dp).fillMaxHeight(), color = tint,
+                                weight = FontWeight.SemiBold, align = TextAlign.End, minSize = 12 * scale)
+                            FittedDisplayText(row.iqamah ?: "—", "compact-iqamah-${row.id}", 15 * scale,
+                                Modifier.width((38 * scale).dp).fillMaxHeight(), color = colors.textSecondary, align = TextAlign.End)
+                        }
+                    } else SingleTimePrayerRow(row, scale, compact = true)
                 }
                 if (index < state.rows.lastIndex) TvFadingHairline(Modifier.fillMaxWidth().height(.5.dp), colors.separator)
             }
@@ -292,76 +240,50 @@ private fun CompactScheduleCard(state: PrayerDisplayUiState, scale: Float, modif
 }
 
 @Composable
-private fun CompactNextCard(state: PrayerDisplayUiState, scale: Float, modifier: Modifier) {
-    CompactGlassPanel(modifier.testTag(NEXT_EVENT_CARD_TAG), radius = (14 * scale).dp, role = CompactGlassRole.HERO) {
-        Box(Modifier.fillMaxSize()) {
-            NextPrayerWatermark(Modifier.fillMaxSize().testTag(NEXT_EVENT_WATERMARK_TAG))
-            Column(Modifier.fillMaxSize().padding(horizontal = (10 * scale).dp, vertical = (8 * scale).dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                FittedDisplayText(state.eventHeading, NEXT_EVENT_LABEL_TAG, 15 * scale,
-                    Modifier.fillMaxWidth().weight(if (state.nextEventTime == null) .38f else .20f), color = CompactVisualStyle.accent,
-                    minSize = 10 * scale, lineHeightMultiplier = 1.05f)
-                FittedDisplayText(state.nextPrayerLabel, NEXT_EVENT_NAME_TAG, 32 * scale,
-                    Modifier.fillMaxWidth().weight(.31f), weight = FontWeight.Medium, minSize = 17 * scale)
-                if (state.nextEventTime == null) return@Column
-                CompactDivider(Modifier.fillMaxWidth(.78f).height((9 * scale).dp).testTag(NEXT_EVENT_DIVIDER_TAG))
-                val description = appString(R.string.countdown_accessibility, state.countdown)
-                FittedDisplayText(state.countdown, COUNTDOWN_TEST_TAG, 50 * scale,
-                    Modifier.fillMaxWidth().weight(.49f),
-                    color = CompactVisualStyle.accent, weight = FontWeight.SemiBold, minSize = 24 * scale,
-                    displayNumeral = true, accessibilityDescription = description)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactClockCard(state: PrayerDisplayUiState, scale: Float, modifier: Modifier) {
-    CompactGlassPanel(modifier.testTag(LOCAL_CLOCK_CARD_TAG), radius = (14 * scale).dp) {
-        Column(Modifier.fillMaxSize().padding((8 * scale).dp)) {
-            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                CalendarGlyph(Modifier.size((34 * scale).dp).testTag(CALENDAR_ICON_TAG), tint = CompactVisualStyle.accent)
-                Column(Modifier.weight(1f).heightIn(max = (40 * scale).dp).fillMaxHeight()) {
-                    FittedDisplayText(state.dateLabel, DATE_LABEL_TAG, 15 * scale, Modifier.fillMaxWidth().weight(1.2f))
-                    FittedDisplayText(state.weekdayLabel, WEEKDAY_LABEL_TAG, 13 * scale, Modifier.fillMaxWidth().weight(1f),
-                        color = CompactVisualStyle.textSecondary)
-                }
-            }
-            FittedDisplayText(state.mosqueLocalTime, LOCAL_CLOCK_VALUE_TAG, 48 * scale,
-                Modifier.fillMaxWidth().weight(1.3f), weight = FontWeight.SemiBold, minSize = 26 * scale,
-                displayNumeral = true, accessibilityDescription = state.mosqueLocalTime)
-        }
+internal fun SingleTimePrayerRow(row: PrayerDisplayRow, scale: Float, compact: Boolean) {
+    val prefix = if (compact) "compact" else "standard"
+    val colors = ScheduleVisualStyle
+    val tint = if (row.isNextEvent) colors.accent else colors.textPrimary
+    Row(Modifier.fillMaxSize().padding(horizontal = ((if (compact) 9 else 11) * scale).dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(((if (compact) 10 else 12) * scale).dp)) {
+        PrayerIcon(row.id, Modifier.size(((if (compact) 26 else 31) * scale).dp),
+            tint = colors.accent, strokeFraction = .05f)
+        FittedDisplayText(row.label, "$prefix-prayer-name-${row.id}", (if (compact) 17.5f else 20f) * scale,
+            Modifier.weight(1f).fillMaxHeight(), align = TextAlign.Start, minSize = 10 * scale,
+            color = tint, weight = if (row.isNextEvent) FontWeight.SemiBold else FontWeight.Normal)
+        FittedDisplayText(row.adhan, "$prefix-adhan-${row.id}", 23 * scale,
+            Modifier.width(((if (compact) 62 else 66) * scale).dp).fillMaxHeight(),
+            color = tint, weight = FontWeight.SemiBold, align = TextAlign.End,
+            minSize = 12 * scale, lineHeightMultiplier = 1.05f, tracking = .28f * scale)
     }
 }
 
 @Composable
 private fun CompactCampaignCard(state: QrCampaignUiState, scale: Float, metrics: CompactCampaignMetrics, modifier: Modifier) {
-    CompactGlassPanel(
+    ScheduleGlassPanel(
         modifier.testTag(QR_CAMPAIGN_PANEL_TAG),
-        radius = (14 * scale).dp,
-        role = CompactGlassRole.DEEP,
+        radius = (12 * scale).dp,
+        role = ScheduleGlassRole.DEEP,
         accented = true,
     ) {
         Box(Modifier.fillMaxSize()) {
-            TvIslamicGeometricPattern(
-                Modifier.align(Alignment.CenterEnd).fillMaxHeight().width((136 * scale).dp).clipToBounds(),
-                tint = CompactVisualStyle.accentOutline,
-                intensity = .12f,
-            )
+            CampaignRosette(Modifier.align(Alignment.TopEnd).offset(x = (14 * scale).dp)
+                .size((106 * scale).dp).testTag(QR_BOTTOM_ORNAMENT_TAG))
             Row(Modifier.fillMaxSize().padding((8 * scale).dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy((10 * scale).dp)) {
                 ReferenceQrCode(state, metrics.qrSize, Modifier.testTag(QR_ELEGANT_FRAME_TAG), framePadding = (4 * scale).dp)
                 CompactVerticalDivider(Modifier.width((8 * scale).dp).fillMaxHeight(.88f).testTag(QR_ORNAMENT_DIVIDER_TAG))
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    FittedDisplayText(appString(campaignKindResource(state.kind)), "compact-campaign-kind", 24 * scale,
-                        Modifier.fillMaxWidth().height((29 * scale).dp), color = CompactVisualStyle.accent, align = TextAlign.Start)
-                    CompactDivider(Modifier.fillMaxWidth(.85f).height((7 * scale).dp))
+                Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = if (state.subtitle == null) (35 * scale).dp else 0.dp),
+                    verticalArrangement = Arrangement.Center) {
+                    FittedDisplayText(appString(campaignKindResource(state.kind)), "compact-campaign-kind", 25 * scale,
+                        Modifier.fillMaxWidth().height((29 * scale).dp), color = ScheduleVisualStyle.accent, weight = FontWeight.SemiBold, align = TextAlign.Start)
                     FittedDisplayText(state.title, QR_CAMPAIGN_TITLE_TAG, metrics.titleSize,
                         Modifier.fillMaxWidth().height(metrics.titleHeight), align = TextAlign.Start,
                         maxLines = Int.MAX_VALUE, minSize = metrics.titleSize, lineHeightMultiplier = 1.05f)
                     state.subtitle?.let {
                         FittedDisplayText(it, QR_CAMPAIGN_SUBTITLE_TAG, metrics.subtitleSize,
-                            Modifier.fillMaxWidth().weight(1f), color = CompactVisualStyle.textSecondary,
+                            Modifier.fillMaxWidth().weight(1f), color = ScheduleVisualStyle.textSecondary,
                             align = TextAlign.Start, maxLines = Int.MAX_VALUE, minSize = metrics.subtitleSize,
                             lineHeightMultiplier = 1.05f)
                     }
@@ -379,10 +301,11 @@ private data class CompactCampaignMetrics(
 @Composable
 internal fun FittedDisplayText(
     value: String, tag: String, size: Float, modifier: Modifier = Modifier,
-    color: Color = CompactVisualStyle.textPrimary, weight: FontWeight = FontWeight.Normal,
+    color: Color = ScheduleVisualStyle.textPrimary, weight: FontWeight = FontWeight.Normal,
     align: TextAlign = TextAlign.Center, maxLines: Int = 1, minSize: Float = size * .7f,
     displayNumeral: Boolean = false, accessibilityDescription: String? = null,
-    lineHeightMultiplier: Float = 1.15f,
+    lineHeightMultiplier: Float = 1.15f, wrapWidth: Boolean = false,
+    tracking: Float = 0f,
 ) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -396,7 +319,7 @@ internal fun FittedDisplayText(
         fun text(fontSize: Float): AnnotatedString = if (displayNumeral && value.count { it == ':' } == 2) {
             buildAnnotatedString {
                 append(value.substringBeforeLast(':'))
-                withStyle(SpanStyle(fontSize = (fontSize * .60f).sp)) { append(":" + value.substringAfterLast(':')) }
+                withStyle(SpanStyle(fontSize = (fontSize * .70f).sp)) { append(":" + value.substringAfterLast(':')) }
             }
         } else AnnotatedString(value)
         val style = remember(
@@ -410,6 +333,7 @@ internal fun FittedDisplayText(
             density,
             displayNumeral,
             lineHeightMultiplier,
+            tracking,
         ) {
             val candidates = generateSequence(size) { (it - .5f).takeIf { next -> next >= minSize } }.toList() + minSize
             candidates.asSequence().map {
@@ -418,6 +342,7 @@ internal fun FittedDisplayText(
                     lineHeight = (it * lineHeightMultiplier).sp,
                     fontWeight = weight,
                     fontFeatureSettings = "tnum",
+                    letterSpacing = tracking.sp,
                 )
             }
                 .firstOrNull { candidate ->
@@ -429,9 +354,10 @@ internal fun FittedDisplayText(
                     lineHeight = (minSize * lineHeightMultiplier).sp,
                     fontWeight = weight,
                     fontFeatureSettings = "tnum",
+                    letterSpacing = tracking.sp,
                 )
         }
-        Text(text(style.fontSize.value), Modifier.fillMaxWidth().testTag(tag).then(
+        Text(text(style.fontSize.value), (if (wrapWidth) Modifier else Modifier.fillMaxWidth()).testTag(tag).then(
             if (accessibilityDescription == null) Modifier else Modifier.semantics {
                 contentDescription = accessibilityDescription
             },
@@ -442,7 +368,7 @@ internal fun FittedDisplayText(
 
 @Composable
 private fun CompactVerticalDivider(modifier: Modifier) {
-    val tint = CompactVisualStyle.accentOutline
+    val tint = ScheduleVisualStyle.accentOutline
     Canvas(modifier) {
         val x = size.width / 2
         val y = size.height / 2
@@ -470,5 +396,5 @@ internal fun compactMosqueIdentityPresentation(name: String): String {
 private fun CompactDivider(
     modifier: Modifier,
     diamondPosition: OrnamentDiamondPosition = OrnamentDiamondPosition.CENTER,
-) = TvFadingDiamondDivider(modifier, tint = CompactVisualStyle.accentOutline,
+) = TvFadingDiamondDivider(modifier, tint = ScheduleVisualStyle.accentOutline,
     diamondPosition = diamondPosition, filledDiamond = true)

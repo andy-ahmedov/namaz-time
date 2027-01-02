@@ -10,7 +10,7 @@ import org.junit.Test
 class CompactContrastTest {
     @Test
     fun glassTextRemainsReadableEvenOverAWhiteCustomImage() {
-        val style = CompactVisualStyle
+        val style = ScheduleVisualStyle
         // Glass is only used in the right rail, where the localized scrim reaches full strength.
         val background = style.cinematicScrim.copy(alpha = style.railScrimAlpha).compositeOver(
             style.cinematicScrim.copy(alpha = style.globalScrimAlpha).compositeOver(Color.White))
@@ -36,7 +36,7 @@ class CompactContrastTest {
 
     @Test
     fun semanticRolesCreateWarmAccentDepthAndAStrongActiveFocalState() {
-        val style = CompactVisualStyle
+        val style = ScheduleVisualStyle
         assertTrue("accent remains warm amber", style.accent.red > style.accent.green && style.accent.green > style.accent.blue)
         assertTrue("accent is saturated rather than pale beige", style.accent.red - style.accent.blue >= .50f)
         assertTrue("perimeter is softer than the inner top highlight", style.surfaceOutline.alpha < style.topHighlight.alpha)
@@ -46,6 +46,6 @@ class CompactContrastTest {
         assertTrue("active fill fades toward the trailing edge", style.activeLeading.alpha > style.activeMiddle.alpha)
         assertTrue(style.activeMiddle.alpha > style.activeTrailing.alpha)
         assertTrue("active outline is stronger than the standard perimeter", style.activeOutline.alpha > style.surfaceOutline.alpha)
-        assertEquals(CompactGlassRole.HERO, CompactGlassRole.valueOf("HERO"))
+        assertEquals(ScheduleGlassRole.HERO, ScheduleGlassRole.valueOf("HERO"))
     }
 }

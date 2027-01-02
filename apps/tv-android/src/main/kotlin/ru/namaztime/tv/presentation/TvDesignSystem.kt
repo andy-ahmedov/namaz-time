@@ -322,6 +322,10 @@ internal fun TvAtmosphericBackground(
             assetVersion = customAssetVersion,
             customEnabled = styleId == CUSTOM_BACKGROUND_STYLE_ID,
         )
+        val frost = LocalScheduleFrost.current
+        // This bundled landscape has dark sky behind the title and a bright foreground.
+        val twilight = style == TvBackgroundStyle.WINTER_TWILIGHT && frost != null && !compact
+        frost?.Update(if (twilight) image?.bitmap else null)
         val customAvailable = image?.fromCustom == true
         val renderedStyleId = if (customAvailable) CUSTOM_BACKGROUND_STYLE_ID else style.id
         Image(
@@ -336,16 +340,27 @@ internal fun TvAtmosphericBackground(
                 .fillMaxSize()
                 .background(
                     colors.backgroundBottom.copy(
-                        alpha = if (compact) CompactVisualStyle.globalScrimAlpha else if (customAvailable) 0.44f else style.scrimAlpha,
+                        alpha = when {
+                            compact -> ScheduleVisualStyle.globalScrimAlpha
+                            twilight -> .07f
+                            customAvailable -> .44f
+                            else -> style.scrimAlpha
+                        },
                     ),
                 ),
         )
+        if (twilight) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to ScheduleVisualStyle.cinematicScrim.copy(alpha = .37f),
+                .50f to Color.Transparent,
+            )))
+        }
         if (compact) {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                 0f to Color.Transparent,
                 .35f to Color.Transparent,
-                .50f to CompactVisualStyle.cinematicScrim.copy(alpha = CompactVisualStyle.railScrimAlpha),
-                1f to CompactVisualStyle.cinematicScrim.copy(alpha = CompactVisualStyle.railScrimAlpha),
+                .50f to ScheduleVisualStyle.cinematicScrim.copy(alpha = ScheduleVisualStyle.railScrimAlpha),
+                1f to ScheduleVisualStyle.cinematicScrim.copy(alpha = ScheduleVisualStyle.railScrimAlpha),
             )))
         }
     }

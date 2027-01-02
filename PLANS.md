@@ -4,6 +4,44 @@ This is the living execution plan. Update statuses, evidence and decisions after
 
 Status values: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`.
 
+## Schedule layout refresh — 2027-01-02
+
+Status: DONE for the debug emulator scope on `codex/tv-design-stability-2027`.
+
+`PROPOSAL` — Match the two owner-provided references in [UI_UX_SPEC.md](UI_UX_SPEC.md#schedule-references-2027-01-02)
+using the existing standard and right-side layouts. Keep local schedule,
+campaign, selected image and conditional iqamah behavior. Use one palette,
+a separate lantern gutter and an adaptive time row. Reserve the architectural
+drawing for a free message area. The existing Winter twilight photo can be
+selected from Appearance. No image, default preference, signed asset, release
+identity or schema changed. Reverting the UI commit restores the earlier layout
+without data conversion.
+
+`CONFIRMED_RUNTIME` — Installed the debug APK in place on the API 36 emulator.
+D-pad Center opened Settings and Back returned to the live January display.
+The first capture loop reused an existing evidence activity and was discarded.
+A fresh evidence launch per scenario rendered both layouts at 1280×720 and
+1920×1080. The primary display clamped 4K output to 1080p, so a separate
+3840×2160 presentation display supplied the 4K captures. The overlay was
+removed and the original 1920×1080 / 320 dpi configuration restored.
+
+At all three sizes, the synthetic evidence used Winter twilight, fixed time,
+a sample HTTPS campaign and either empty iqamah or explicit iqamah with
+mixed-direction text. The debug activity accepts `--ez reference true` for the
+standard layout and `--es locality` for either layout. ZXing decoded all 12
+campaign frames before and after 0.55 px blur. All seven compact comparisons,
+including a 1080p case without QR, preserved the left half pixel for pixel.
+Screenshots and test APKs remain outside Git.
+
+`make test` passed. Android reported 813 passes and four optional external
+fixture skips. The skills suite skipped two upstream-only checks. The first
+lint process exited 143 and the separate `make lint` retry completed with
+zero errors and 32 debug warnings, including two KTX suggestions for the
+new bitmap scaling calls.
+
+`UNKNOWN` — Physical display legibility and camera scanning distance still
+need hardware checks. No pilot signing or release publication was performed.
+
 ## Android TV display and recovery audit — 2027-01-01
 
 Status: DONE for the emulator scope. Branch `codex/tv-design-stability-2027` from `d1b7e41`.

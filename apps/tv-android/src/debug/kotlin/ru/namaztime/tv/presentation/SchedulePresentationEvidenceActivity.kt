@@ -4,14 +4,13 @@ import android.os.Bundle
 import android.app.Presentation
 import android.hardware.display.DisplayManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
 import ru.namaztime.tv.data.snapshot.SnapshotBootstrapState
 import ru.namaztime.tv.domain.CampaignEngine
 import ru.namaztime.tv.domain.CountdownPolicy
@@ -70,7 +69,7 @@ class SchedulePresentationEvidenceActivity : ComponentActivity() {
             snapshotId = "synthetic-t045", mosqueId = "synthetic-t045",
             mosqueName = intent.getStringExtra("mosqueName")
                 ?: if (english) "Synthetic mosque" else "Синтетическая мечеть",
-            locality = if (english) "Example city" else "Тестовый город",
+            locality = intent.getStringExtra("locality") ?: if (english) "Example city" else "Тестовый город",
             timezoneId = "Europe/Ulyanovsk", sourceKind = "manual_import",
             authorityName = "Synthetic evidence", coverageFrom = "2026-08-19", coverageTo = "2026-08-20",
             days = listOf(
@@ -78,7 +77,8 @@ class SchedulePresentationEvidenceActivity : ComponentActivity() {
                 LocalPrayerDay("2026-08-20", "04:33", "05:58", "12:25", "15:45", "18:52", "20:19"),
             ),
         )
-        val evidenceDisplayState = if (scenario == "compact") {
+        val standardReference = scenario == "standard" && intent.getBooleanExtra("reference", false)
+        val evidenceDisplayState = if (scenario == "compact" || standardReference) {
             val engine = PrayerTimeEngine(CountdownPolicy(includeIqamah = showIqamah))
             val resolution = engine.resolve(
                 schedule.toTimeEngineInput(preferences.iqamahConfiguration, instant),
@@ -101,7 +101,10 @@ class SchedulePresentationEvidenceActivity : ComponentActivity() {
         val content: @Composable () -> Unit = {
             AppLanguageProvider(language) {
                 NamazTvTheme {
-                    Box(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(
+                        LocalScheduleFrost provides remember { ScheduleFrost() },
+                        LocalScheduleBlockTransparency provides preferences.scheduleBlockTransparency,
+                    ) {
                         TvAtmosphericBackground(
                             styleId = intent.getStringExtra("background") ?: "golden_dusk",
                             compact = scenario == "compact" || scenario == "background",
@@ -120,6 +123,12 @@ class SchedulePresentationEvidenceActivity : ComponentActivity() {
                                 onIqamahConfigurationChanged = {}, onQrConfigurationChanged = {},
                                 onShowIqamahOnScheduleChanged = {}, onScheduleLayoutModeChanged = {},
                                 onBackgroundStyleChanged = {},
+                            )
+                            evidenceDisplayState != null && standardReference -> MainPrayerDisplay(
+                                state = evidenceDisplayState,
+                                retentionOffset = screenRetentionOffsetAt(instant),
+                                requestInitialFocus = false,
+                                onOpenSettings = {},
                             )
                             evidenceDisplayState != null -> CompactPrayerDisplay(
                                 state = evidenceDisplayState,

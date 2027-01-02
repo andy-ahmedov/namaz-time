@@ -85,7 +85,7 @@ class CompactPolishTest {
         assertEquals(FontWeight.Normal, textLayouts("compact-prayer-name-fajr").single().layoutInput.style.fontWeight)
         assertEquals(FontWeight.Normal, textLayouts(DATE_LABEL_TAG).single().layoutInput.style.fontWeight)
         assertEquals(FontWeight.Normal, textLayouts(WEEKDAY_LABEL_TAG).single().layoutInput.style.fontWeight)
-        assertEquals(FontWeight.Medium, textLayouts(NEXT_EVENT_NAME_TAG).single().layoutInput.style.fontWeight)
+        assertEquals(FontWeight.Bold, textLayouts(NEXT_EVENT_NAME_TAG).single().layoutInput.style.fontWeight)
         assertEquals(FontWeight.SemiBold, textLayouts(COUNTDOWN_TEST_TAG).single().layoutInput.style.fontWeight)
         assertEquals(FontWeight.SemiBold, textLayouts(LOCAL_CLOCK_VALUE_TAG).single().layoutInput.style.fontWeight)
     }
@@ -125,6 +125,46 @@ class CompactPolishTest {
         assertFalse(layout.hasVisualOverflow)
         assertTrue("accepted campaign copy must remain TV-readable", layout.layoutInput.style.fontSize.value >= 12f)
         compose.onNodeWithTag(QR_CAMPAIGN_SUBTITLE_TAG).assertTextEquals(message)
+    }
+
+    @Test
+    fun bothReferencesKeepTheEmphasizedTimeAndArtworkClearOfTheCode() {
+        val compact = mutableStateOf(false)
+        val state = fixture().copy(
+            showIqamahOnSchedule = false,
+            campaign = fixture().campaign!!.copy(title = "На нужды мечети", subtitle = null),
+        )
+        compose.setContent {
+            NamazTvTheme {
+                if (compact.value) CompactPrayerDisplay(state, {}, requestInitialFocus = false)
+                else MainPrayerDisplay(state, {}, requestInitialFocus = false)
+            }
+        }
+        for (right in listOf(false, true)) {
+            compose.runOnIdle { compact.value = right }
+            val prefix = if (right) "compact" else "standard"
+            fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed().getUnclippedBoundsInRoot()
+            val frame = bounds(QR_ELEGANT_FRAME_TAG)
+            val art = bounds(QR_BOTTOM_ORNAMENT_TAG)
+            val list = bounds(PRAYER_LIST_CARD_TAG)
+            val next = bounds(NEXT_EVENT_CARD_TAG)
+            if (right) {
+                assertTrue(frame.right < art.left)
+                assertTrue(list.right < next.left)
+                assertTrue(list.bottom < frame.top)
+            } else {
+                assertTrue(frame.bottom < art.top)
+                assertTrue(next.right < list.left && list.right < frame.left)
+                assertTrue(kotlin.math.abs(list.bottom.value - 484f) <= 3f)
+            }
+            assertEquals(1, textLayouts(MOSQUE_NAME_TEST_TAG).single().lineCount)
+            assertEquals(ScheduleVisualStyle.accent, textLayouts("$prefix-adhan-asr").single().layoutInput.style.color)
+            assertEquals(ScheduleVisualStyle.accent, textLayouts("$prefix-prayer-name-asr").single().layoutInput.style.color)
+            assertEquals(ScheduleVisualStyle.textPrimary, textLayouts("$prefix-adhan-fajr").single().layoutInput.style.color)
+            assertEquals(right, textLayouts(COUNTDOWN_TEST_TAG).single().layoutInput.text.spanStyles.isNotEmpty())
+            compose.onNodeWithTag(IQAMAH_STRIP_TAG).assertDoesNotExist()
+        }
     }
 
     private fun textLayouts(tag: String): List<TextLayoutResult> {

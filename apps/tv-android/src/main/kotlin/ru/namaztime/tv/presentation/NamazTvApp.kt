@@ -945,10 +945,11 @@ internal fun ConnectedDisplayContent(
             onOpenSettings = onOpenSettings,
         )
     } else {
-        background()
         androidx.compose.runtime.CompositionLocalProvider(
+            LocalScheduleFrost provides remember { ScheduleFrost() },
             LocalScheduleBlockTransparency provides operatorPreferences.scheduleBlockTransparency,
         ) {
+            background()
             if (operatorPreferences.scheduleLayoutMode == ScheduleLayoutMode.RIGHT_SIDE_COMPACT) {
                 CompactPrayerDisplay(
                     state = displayState,
